@@ -351,7 +351,7 @@ async function prepareExchange(effect: RequestEffect = "complete") {
     );
     return row?.finished_revision ?? null;
   }
-  return { send, state, sent, reviewed, owner, assertTransport, finishedRevision };
+  return { client, send, state, sent, reviewed, owner, assertTransport, finishedRevision };
 }
 
 it.skipIf(!engine)(
@@ -478,6 +478,68 @@ it.skipIf(!engine)(
     });
     expect((await test.send()).kind).toBe("active");
     expect(test.sent).toHaveLength(1);
+    test.assertTransport();
+  },
+);
+
+it.skipIf(!engine)(
+  "keeps a reviewed grant scoped to its thread when the tester opens another",
+  async () => {
+    const test = await prepareExchange();
+    const other = await stagingOperation({ action: "create", preferenceOn: false }, test.client);
+    if (other.kind !== "active") throw new Error("Expected another fictional thread");
+    expect(other.thread).not.toBe(test.reviewed.threadId);
+    expect(other.revision).toBe(test.reviewed.revision);
+
+    await expect(
+      test.send({
+        thread: other.thread,
+        revision: other.revision,
+        token: other.token,
+      }),
+    ).rejects.toThrow();
+    expect(test.sent).toHaveLength(0);
+    expect(await test.state()).toMatchObject({
+      state: "approved",
+      charged_micros: null,
+      revision: 0,
+    });
+    const result = await test.send();
+    expect(result).toMatchObject({
+      kind: "active",
+      thread: test.reviewed.threadId,
+      revision: 1,
+    });
+    expect(test.sent).toHaveLength(1);
+    expect(
+      await database.one("SELECT revision FROM public.bfa_p3b_threads WHERE id=$1", [other.thread]),
+    ).toEqual({ revision: 0 });
+    test.assertTransport();
+  },
+);
+
+it.skipIf(!engine).each(["test closed", "admission revoked"] as const)(
+  "refuses the already-reviewed draft after %s without spending or advancing the thread",
+  async (reason) => {
+    const test = await prepareExchange();
+    if (reason === "test closed") {
+      vi.stubEnv("BFA_PRIVATE_TYPED_SEND_ENABLED", undefined);
+    } else {
+      await database.db.query(
+        "UPDATE public.bfa_p3b_staging_accounts SET admitted=false WHERE user_id=$1",
+        [test.owner],
+      );
+    }
+
+    await expect(test.send()).rejects.toThrow();
+    expect(test.sent).toHaveLength(0);
+    expect(await test.state()).toEqual({
+      state: "approved",
+      charged_micros: null,
+      revision: 0,
+      saved_snapshot: null,
+    });
+    expect(await test.finishedRevision()).toBeNull();
     test.assertTransport();
   },
 );

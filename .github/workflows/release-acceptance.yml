@@ -1,0 +1,73 @@
+name: Release acceptance
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      DO_NOT_TRACK: '1'
+      VITE_SUPABASE_URL: https://example.invalid
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_fictional_ci_only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.env
+            !/.env.*
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the frozen app dependencies and isolated test tools
+        id: dependencies
+        run: |
+          tools_dir="$RUNNER_TEMP/bfa-test-tools"
+          npm install --prefix "$tools_dir" --ignore-scripts --no-audit --no-fund --no-package-lock @oven/bun-linux-x64@1.4.4 @electric-sql/pglite@0.5.12 playwright@1.62.1
+          bun_dir="$tools_dir/node_modules/@oven/bun-linux-x64/bin"
+          "$bun_dir/bun" install --frozen-lockfile --ignore-scripts
+          echo "$bun_dir" >> "$GITHUB_PATH"
+          echo "BFA_PGLITE_MODULE=$tools_dir/node_modules/@electric-sql/pglite/dist/index.js" >> "$GITHUB_ENV"
+          echo "BFA_PLAYWRIGHT_MODULE=$tools_dir/node_modules/playwright" >> "$GITHUB_ENV"
+          echo "BFA_CHROMIUM_EXECUTABLE=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          test -x "$(command -v google-chrome)"
+      - name: Application and verification types
+        run: |
+          node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json
+          node node_modules/typescript/bin/tsc --noEmit -p tsconfig.p4-verification.json
+      - name: Full regression suite with an in-memory PostgreSQL engine
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: node node_modules/vitest/vitest.mjs run --maxWorkers=2 --testTimeout=20000
+      - name: Server startup and capacity model tests
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: node --test scripts/deployment/start-cloud.test.mjs scripts/conversation-eval/p5-capacity/model.test.mjs scripts/conversation-eval/p5-capacity/model.review.test.mjs
+      - name: Signed-in private text browser fixture
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: node --test scripts/p3b/check-private-text-ui.cjs
+      - name: Default production build
+        id: build
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: node node_modules/vite/bin/vite.js build
+      - name: Keyboard focus and voice-control browser fixtures
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          BFA_UI_CSS=$(find .output/public -name '*.css' -type f -print -quit)
+          test -s "$BFA_UI_CSS"
+          export BFA_UI_CSS
+          node scripts/conversation-ui/check-focus.cjs "$RUNNER_TEMP/bfa-focus"
+          node scripts/conversation-ui/check-voice-controls.cjs "$RUNNER_TEMP/bfa-voice"
+      - name: Private cloud build with fictional public configuration
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        env:
+          VITE_BFA_PRIVATE_TYPED_REVIEW: 'true'
+          VITE_BFA_PRIVATE_STAGING_SIGN_IN: 'true'
+        run: node node_modules/vite/bin/vite.js build --config vite.config.cloud.ts

@@ -18,7 +18,7 @@ import { JourneyAiReflection } from "@/components/JourneyAiReflection";
 import { JourneyScreen } from "@/components/JourneyScreen";
 import { DayMotif } from "@/components/VisualMotifs";
 import { ContinueJourneyBoundary } from "@/components/ContinueJourneyBoundary";
-import { isDayUnlocked, useEntitlement } from "@/lib/journey/entitlement";
+import { FREE_DAYS, isDayUnlocked, useEntitlement } from "@/lib/journey/entitlement";
 
 import { getFirstJourneyDay, FIRST_JOURNEY_FINAL_DAY } from "@/content/first-journey";
 import {
@@ -117,12 +117,12 @@ function DayFlow() {
   const { day } = Route.useParams();
   const dayNum = Number(day);
   const content = getFirstJourneyDay(dayNum);
-  // Access is read after hydration only, so the server render and the first
-  // client render agree and no boundary or day content can flash.
   const { entitlement, hydrated: accessHydrated } = useEntitlement();
 
   if (!content) return <DayNotHere />;
-  if (accessHydrated && !isDayUnlocked(content.day, entitlement)) {
+  // Mounting the day also updates progress. Wait for access before mounting a gated day.
+  if (content.day > FREE_DAYS && !accessHydrated) return null;
+  if (!isDayUnlocked(content.day, entitlement)) {
     return <ContinueJourneyBoundary day={content.day} />;
   }
   return <DayFlowFor key={content.day} content={content} />;

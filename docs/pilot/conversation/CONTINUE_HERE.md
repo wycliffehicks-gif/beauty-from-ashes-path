@@ -1,3 +1,15 @@
+# Continue here — Beauty from Ashes, 30 November 2026, Toronto
+
+## Current checkpoint
+
+The November 27 private birthday-card test is closed. Carl confirmed removal of its two temporary preview settings, existing-user email sign-in off, public signup disabled and anonymous access off. His regular editor-linked preview showed “Private testing is closed.” The hosted SQL result showed zero admitted testers and zero unused approvals. No revocation was needed. Earlier instructions in the archive to create or fund a tester expired with that run. ChatGPT's Lovable connection was subsequently restored and read-only account and project access succeeded.
+
+The ten-day journey now waits for the device access check before mounting Days 5–10. Days 1–4 continue to open immediately. The route tests cover all ten days and both locked and locally unlocked pilot states. This change concerns the existing pilot access flow. Paid checkout and restoring a purchase remain outstanding.
+
+The next typed-conversation milestone is the first genuine reply displayed in the signed-in private app thread, reconciled to that send. The earlier evaluator replies and closed birthday-card test do not establish this. A live attempt requires a distinct, newly approved scope, deadline and cost limit. The broader first-sale scope remains the ten-day journey, typed conversation and live voice. The existing SRT and privacy decisions continue to apply.
+
+## Historical checkpoints
+
 # Continue here — BFA, 27 November 2026, America/Toronto
 
 ## Intermediate direct private test — paused for secure fictional tester creation and sign-in

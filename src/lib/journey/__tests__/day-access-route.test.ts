@@ -1,0 +1,48 @@
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, expect, test, vi } from "vitest";
+import { Route } from "@/routes/day.$day";
+import * as access from "@/lib/journey/entitlement";
+import * as prefs from "@/lib/prefs";
+
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  Link: ({ children }: { children?: ReactNode }) => children,
+  useNavigate: () => vi.fn(),
+  useRouter: () => ({ history: { length: 1 } }),
+  useRouterState: () => 0,
+}));
+
+afterEach(() => vi.restoreAllMocks());
+
+function renderDay(day: number, hydrated: boolean, entitlement = access.LOCKED) {
+  vi.spyOn(Route, "useParams").mockReturnValue({ day: String(day) });
+  vi.spyOn(Route, "useSearch").mockReturnValue({});
+  vi.spyOn(access, "useEntitlement").mockReturnValue({ entitlement, hydrated });
+  return renderToStaticMarkup(createElement(Route.options.component!));
+}
+
+test.each([5, 6, 7, 8, 9, 10])(
+  "day %i waits for access before rendering the journey or the boundary",
+  (day) => {
+    const dayPreferences = vi.spyOn(prefs, "usePrefs");
+    const pending = renderDay(day, false);
+    expect(pending).not.toContain('data-testid="arrive-purpose"');
+    expect(pending).not.toContain('data-testid="boundary-continue"');
+    expect(dayPreferences).not.toHaveBeenCalled();
+
+    const locked = renderDay(day, true);
+    expect(locked).toContain('data-testid="boundary-continue"');
+    expect(locked).not.toContain('data-testid="arrive-purpose"');
+    expect(dayPreferences).not.toHaveBeenCalled();
+
+    const unlocked = renderDay(day, true, { unlocked: true, source: "pilot" });
+    expect(unlocked).toContain('data-testid="arrive-purpose"');
+    expect(unlocked).not.toContain('data-testid="boundary-continue"');
+    expect(dayPreferences).toHaveBeenCalled();
+  },
+);
+
+test.each([1, 2, 3, 4])("free day %i renders before the device unlock is read", (day) => {
+  expect(renderDay(day, false)).toContain('data-testid="arrive-purpose"');
+});

@@ -7,6 +7,15 @@
 
 import { LEGAL_BUNDLE_VERSION, type Prefs } from "@/lib/prefs";
 
+// A tab that entered through the staging page can return there after consent.
+// No URL, query string, fragment or credential is stored in this marker.
+declare module "@tanstack/history" {
+  interface HistoryState {
+    bfaReturnToStaging?: true;
+    bfaStagingOpeningIndex?: number;
+  }
+}
+
 /**
  * Reachable before (or without) current acceptance: the opening flow itself,
  * plus the safety and information pages. The older standalone practices are

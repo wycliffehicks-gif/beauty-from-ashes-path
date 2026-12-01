@@ -97,6 +97,72 @@ async function goForward(page, button) {
   await button.click();
   await page.waitForURL((url) => url.href !== before);
 }
+
+async function acceptAgreement(page) {
+  const begin = page.getByTestId("opening-continue");
+  await page.getByTestId("agree-adult").waitFor({ state: "visible" });
+  assert.equal(await begin.isDisabled(), true);
+  await page.getByTestId("agree-adult").check();
+  assert.equal(await begin.isDisabled(), true);
+  await page.getByTestId("agree-terms").check();
+  await begin.click();
+}
+
+async function checkStagingReturn(browser, errors) {
+  // Each visit starts with a new tab and empty device preferences.
+  for (const scenario of ["staging history", "reload at agreement", "inconsistent history", "URL parameters"]) {
+    const context = await browser.newContext({ reducedMotion: "reduce", serviceWorkers: "block" });
+    try {
+      await guardBrowser(context, errors);
+      const page = await context.newPage();
+      page.setDefaultTimeout(15000);
+      if (scenario === "URL parameters") {
+        // URL parameters cannot impersonate the tab's navigation state or choose a destination.
+        await page.goto(origin + "/onboarding?s=agreement&bfaReturnToStaging=true&returnTo=https%3A%2F%2Fexample.invalid&after=staging");
+        await acceptAgreement(page);
+        await page.getByTestId(rowId(1)).waitFor({ state: "visible" });
+        assert.equal(page.url(), origin + "/");
+      } else {
+        await page.goto(origin + "/support");
+        await page.getByRole("heading", { name: "Support & Safety", exact: true }).waitFor();
+        await page.goto(origin + "/conversation-staging?unused=fictional#fictional");
+        await page.waitForURL(origin + "/onboarding");
+        await page.getByTestId("opening-continue").waitFor({ state: "visible" });
+        assert.equal(await page.getByTestId("private-staging-sign-in").count(), 0);
+        for (let i = 0; i < 4; i++) await goForward(page, page.getByTestId("opening-continue"));
+        if (scenario === "staging history") {
+          await page.getByRole("button", { name: "Back", exact: true }).click();
+          await page.waitForURL((url) => url.searchParams.get("s") === "how-it-works");
+          await page.goForward();
+          await page.waitForURL((url) => url.searchParams.get("s") === "agreement");
+        } else {
+          if (scenario === "inconsistent history") {
+            // This index refers to Step 4. It cannot be the start of a five-step visit.
+            await page.evaluate(() => history.replaceState({
+              ...history.state, bfaStagingOpeningIndex: history.state.__TSR_index - 1,
+            }, ""));
+          }
+          await page.reload();
+        }
+        await acceptAgreement(page);
+        await page.getByTestId("private-staging-sign-in").waitFor({ state: "visible" });
+        assert.equal(page.url(), origin + "/conversation-staging");
+        assert.equal(await page.getByRole("button", { name: "New conversation" }).count(), 0);
+        await page.goBack();
+        if (scenario === "inconsistent history") {
+          await page.waitForURL((url) => url.pathname === "/onboarding" && url.searchParams.get("s") === "how-it-works");
+        } else {
+          await page.getByRole("heading", { name: "Support & Safety", exact: true }).waitFor();
+          assert.equal(page.url(), origin + "/support");
+        }
+      }
+      console.log("Passed onboarding return:", scenario);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 async function completedRow(page, day) {
   const row = page.locator(`[data-testid="${rowId(day)}"][data-state="complete"]`);
   await row.waitFor({ state: "visible" });
@@ -215,9 +281,10 @@ async function main() {
     await server.ready();
     browser = await chromium.launch({ executablePath: process.env.BFA_CHROMIUM_EXECUTABLE, headless: true,
       args: ["--disable-background-networking", "--disable-component-update", "--no-first-run"] });
+    const errors = [];
+    await checkStagingReturn(browser, errors);
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce",
       acceptDownloads: true, serviceWorkers: "block" });
-    const errors = [];
     await guardBrowser(context, errors);
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
@@ -225,9 +292,9 @@ async function main() {
     assert.ok(await page.evaluate(() => Object.keys(localStorage).length === 0));
     await page.getByRole("link", { name: "Begin the journey", exact: true }).first().click();
     for (let i = 0; i < 4; i++) await goForward(page, page.getByTestId("opening-continue"));
-    await page.getByTestId("agree-adult").check();
-    await page.getByTestId("agree-terms").check();
-    await page.getByTestId("opening-continue").click();
+    await acceptAgreement(page);
+    await page.getByTestId(rowId(1)).waitFor({ state: "visible" });
+    assert.equal(page.url(), origin + "/");
     const selections = [];
     for (const day of days) await completeDay(page, day, selections);
     await checkExports(page, selections);

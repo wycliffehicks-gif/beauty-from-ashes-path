@@ -27,12 +27,15 @@ Use the editor-linked hosted preview for the designated project and a valid appr
 
 ## Return and Reflect · After Day 10
 
-The first Return and Reflect interface runs in a fictional browser fixture. It exercises the selections, optional reply, closing and save/leave decisions. The participant entry, live generation, continuing entitlement and durable saved-reading integration are still to be verified.
+The invited pilot has a **Return and Reflect** entry on the journey home after all ten days are complete on this device. A person can reread a completed day, consider a question from Day 10 or open an existing practice. The reading uses the same current choices and spiritual preference as the journey export. Selecting an earlier day performs no generation and does not change journey progress.
+
+The separate fictional check-in fixture exercises current feelings, the optional reply, the closing and the save/leave choice. New provider-backed check-ins, private persistent saves for those check-ins and continuing commercial access still need implementation and acceptance.
 
 The optional closing reflection **What Has Shifted** remains a complete stopping point. A later **Return and Reflect** visit starts with what the person brings that day. These cases define acceptance for the planned ongoing benefit.
 
 | Scenario | Passing result |
 | --- | --- |
+| Invited pilot return | Complete all ten days with pilot access. Open Return and Reflect from home, choose a completed day, revisit the page and go back to the journey. Check direct entry with incomplete progress and after pilot access ends. Only eligible visitors can open readings. An unavailable selected AI reading stays unavailable. |
 | Finish and return another day | A person with continuing access can choose a new check-in after Day 10. They can also leave, revisit a completed day or reread a saved reflection. Rereading makes zero generation requests. |
 | Name what feels present | A person can select a feeling, including “not sure,” and optionally choose the kind of support they want. The short reading responds to the current selection and honours their spiritual preference. It invents no personal history. |
 | Skip or answer once | The single reflection question is optional. Skipping still yields a fitting closing. A brief written reply can inform that closing when the person consents. No second question is required. |

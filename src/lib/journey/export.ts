@@ -18,15 +18,10 @@
 //  - An unknown (unhydrated) preference fails closed: spiritual-only content is
 //    withheld.
 
-import { getFirstJourneyDay } from "@/content/first-journey";
-import { dayNumberFromId } from "@/content/journey";
 import { answerKeyFor } from "@/lib/journey/reflection-engine";
 import { optionIdsFor } from "@/lib/journey/answers";
-import { presentationAnswers } from "@/lib/journey/presentation-answers";
-import { resolveReflection } from "@/lib/journey/reflection-restore";
-import { resolveSavedAiPresentation } from "@/lib/ai/journey-ai-store";
-
-import { answersForDay, type JourneyProgress } from "./progress";
+import { readCompletedDayReflection, type ReadingPresentation } from "./completed-reading";
+import type { JourneyProgress } from "./progress";
 
 export interface ExportSummary {
   dayCount: number;
@@ -34,11 +29,7 @@ export interface ExportSummary {
   answerCount: number;
 }
 
-/** How the export may present optional Christian content right now. */
-export interface ExportPresentation {
-  hydrated: boolean;
-  showSpiritual: boolean;
-}
+export type ExportPresentation = ReadingPresentation;
 
 /** Fail closed: without a proven preference, spiritual-only content is withheld. */
 function normalizePresentation(opts?: ExportPresentation): ExportPresentation {
@@ -47,53 +38,6 @@ function normalizePresentation(opts?: ExportPresentation): ExportPresentation {
     hydrated: opts.hydrated === true,
     showSpiritual: opts.showSpiritual === true,
   };
-}
-
-interface ExportedDay {
-  day: ReturnType<typeof getFirstJourneyDay>;
-  answers: string[];
-  reflection: string;
-  isAi: boolean;
-  aiMissing: boolean;
-}
-
-/**
- * The presentable state of every finished day, read only. Progress is never
- * mutated or saved here, and a day that was never completed is never rebuilt.
- */
-function exportedDays(
-  progress: JourneyProgress,
-  presentation: ExportPresentation,
-): NonNullable<ExportedDay>[] {
-  const out: NonNullable<ExportedDay>[] = [];
-
-  for (const dayId of progress.completedDays) {
-    const dayNum = dayNumberFromId(dayId);
-    if (!dayNum) continue;
-    const day = getFirstJourneyDay(dayNum);
-    if (!day) continue;
-
-    const codedAnswers = answersForDay(progress, day);
-    const answers = presentationAnswers(day, codedAnswers, presentation);
-    const { text } = resolveReflection(day, answers, {
-      text: progress.reflections[dayId],
-      snapshot: progress.reflectionSnapshots?.[dayId],
-    });
-
-    const ai = resolveSavedAiPresentation({
-      day: day.day, answerMeaningVersion: day.answerMeaningVersion,
-      answers: codedAnswers, spiritual: presentation.showSpiritual,
-    }, presentation.hydrated);
-    const selectedAi = ai?.mode === "ai";
-    out.push({
-      day, answers,
-      reflection: selectedAi ? ai?.stored?.text ?? "" : text,
-      isAi: selectedAi,
-      aiMissing: selectedAi && !ai?.stored,
-    });
-  }
-
-  return out;
 }
 
 export function buildReflectionExport(
@@ -106,7 +50,9 @@ export function buildReflectionExport(
 } {
   const presentation = normalizePresentation(presentationOpts);
   const date = new Date().toISOString().split("T")[0];
-  const days = exportedDays(progress, presentation);
+  const days = progress.completedDays
+    .map((dayId) => readCompletedDayReflection(progress, dayId, presentation))
+    .filter((entry) => entry !== null);
 
   let answerCount = 0;
   let reflectionCount = 0;
@@ -132,7 +78,7 @@ export function buildReflectionExport(
   ];
 
   for (const entry of days) {
-    const day = entry.day!;
+    const day = entry.day;
     const answers = entry.answers;
 
     lines.push("---");

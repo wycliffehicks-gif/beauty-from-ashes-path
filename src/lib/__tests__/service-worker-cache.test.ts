@@ -82,6 +82,17 @@ describe("service-worker shell updates and offline fallback", () => {
     expect(await (await w.dispatch(request("/settings", {}, true)))!.text()).toBe("DYNAMIC ROUTE HTML");
     expect(w.stored("/settings")).toBeUndefined();
   });
+  it("never stores or replays completed-day reading HTML from the return route", async () => {
+    const route = "/return-and-reflect";
+    const w = worker();
+    await w.seed("/", response("SAFE ROOT"));
+    w.fetch.mockResolvedValueOnce(response("DYNAMIC RETURN PAGE"));
+    expect(await (await w.dispatch(request(route, {}, true)))!.text()).toBe("DYNAMIC RETURN PAGE");
+    expect(w.stored(route)).toBeUndefined();
+    const offline = await w.dispatch(request(route, {}, true));
+    expect(offline!.status).toBe(307);
+    expect(offline!.headers.get("location")).toBe(origin + "/");
+  });
   it("shows a static offline response when no current safe shell exists; never borrows old dynamic caches", async () => {
     const w = worker();
     await w.seed("/", response("OLD SHELL"), "bfa-shell-v1");

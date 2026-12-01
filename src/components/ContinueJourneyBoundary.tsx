@@ -18,15 +18,15 @@ export function ContinueJourneyBoundary({ day }: { day: number }) {
         </div>
 
         <p className="bfa-copy text-foreground">
-          The first {FREE_DAYS} days offer space to notice what you may be carrying and put words
-          to it if you wish. You do not need to have named anything or noticed a change to pause
-          here or continue.
+          The first {FREE_DAYS} days offer space to notice what you may be carrying and put words to
+          it if you wish. You do not need to have named anything or noticed a change to pause here
+          or continue.
         </p>
 
         <p className="bfa-copy text-foreground">
           Days {firstPaidDay()} to 10 begin with a familiar response and what it may have helped
-          protect. You can explore what still helps, what may cost you now, and one response
-          you would like to practise.
+          protect. You can explore what still helps, what may cost you now, and one response you
+          would like to practise.
         </p>
 
         <div className="surface-card space-y-2">

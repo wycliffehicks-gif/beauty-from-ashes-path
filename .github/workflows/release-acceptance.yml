@@ -59,6 +59,9 @@ jobs:
       - name: Signed-in private text browser fixture
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: node --test scripts/p3b/check-private-text-ui.cjs
+      - name: Return and Reflect check-in browser fixture
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: node --test scripts/conversation-ui/check-return-and-reflect.cjs
       - name: Default production build
         id: build
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}

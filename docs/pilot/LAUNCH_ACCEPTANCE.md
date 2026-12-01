@@ -26,6 +26,8 @@ Use the editor-linked hosted preview for the designated project and a valid appr
 
 ## Return and Reflect · After Day 10
 
+The first Return and Reflect interface runs in a fictional browser fixture. It exercises the selections, optional reply, closing and save/leave decisions. The participant entry, live generation, continuing entitlement and durable saved-reading integration are still to be verified.
+
 The optional closing reflection **What Has Shifted** remains a complete stopping point. A later **Return and Reflect** visit starts with what the person brings that day. These cases define acceptance for the planned ongoing benefit.
 
 | Scenario | Passing result |
@@ -34,6 +36,7 @@ The optional closing reflection **What Has Shifted** remains a complete stopping
 | Name what feels present | A person can select a feeling, including “not sure,” and optionally choose the kind of support they want. The short reading responds to the current selection and honours their spiritual preference. It invents no personal history. |
 | Skip or answer once | The single reflection question is optional. Skipping still yields a fitting closing. A brief written reply can inform that closing when the person consents. No second question is required. |
 | Save, leave and return | A person can choose whether to keep the reflection. Leaving an unsaved check-in discards its draft. A later visit starts fresh. Saved material stays scoped to its owner and does not silently become input for a later reading. |
+| Stop, resume and delete | Leave during generation, change spiritual preference, cancel or remove a saved item. | A late response cannot surface in a new visit or under a different preference. Cancellation and clearing respect the person’s choice. Removing writing preserves unrelated usage history. |
 | Access, privacy and usage | Check a valid entitlement, expired access and an exhausted allowance in the sandbox when the offer is defined. A double click or refresh never bills twice. Service failures preserve choice, accurately explain availability, and offer a way back or out. |
 | Content and support | With fictional examples for grief, uncertainty, spiritual preference and an immediate safety concern, check relevant wording, optional practices, a clear support/exit path and the reviewed safety response. Record the human reviewer’s decision before acceptance. |
 

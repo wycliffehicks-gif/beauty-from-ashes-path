@@ -38,7 +38,8 @@ export function LandingPage() {
       <section className="landing-section">
         <h2 className="bfa-h2 font-serif text-foreground">The ten days</h2>
         <p className="bfa-copy-support mt-1 text-muted-foreground">
-          Each day has a single purpose, one or two questions, and a practice you can try. {PILOT_ACCESS_SUMMARY}
+          Each day has a single purpose, one or two questions, and a practice you can try.{" "}
+          {PILOT_ACCESS_SUMMARY}
         </p>
         <ol className="landing-day-list">
           {JOURNEY_DAYS.map((d) => (

@@ -29,7 +29,15 @@ Use the editor-linked hosted preview for the designated project and a valid appr
 
 The invited pilot has a **Return and Reflect** entry on the journey home after all ten days are complete on this device. A person can reread a completed day, consider a question from Day 10 or open an existing practice. The reading uses the same current choices and spiritual preference as the journey export. Selecting an earlier day performs no generation and does not change journey progress.
 
-The fictional check-in fixture also reopens two explicitly saved entries, cancels a deletion, and retries a failed deletion for one selected entry. The save check verifies that raw replies and extra operation fields stay outside the record. The fixture keeps entries in memory for the visit. New provider-backed check-ins, private persistent saves for those check-ins and continuing commercial access still need implementation and acceptance.
+The fictional check-in fixture also reopens two explicitly saved entries, cancels a deletion, and retries a failed deletion for one selected entry. The save check verifies that raw replies and extra operation fields stay outside the record. The browser fixture keeps entries in memory for the visit. The separate private storage candidate uses a file-backed PostgreSQL test database and fictional authenticated sessions. Run these acceptance cases before connecting the participant interface to saved check-ins.
+
+| Private storage case | Expected result |
+| --- | --- |
+| Save, sign out and return | Explicitly save a fictional check-in. Close the database, reopen it and sign in again as the same admitted owner. Reopen the saved fields without generating a reading. |
+| Switch accounts or lose admission | A signed-out, expired or revoked session cannot reopen the entry. A second admitted account cannot list, read or delete the first account’s reading. |
+| Retry and delete | Retrying the same save produces one record. Deleting the selected entry removes its saved text. A delayed save cannot bring it back. Other entries remain available. |
+
+Hosted authenticated storage and new provider-backed check-ins still need integration and acceptance. Continuing commercial access is a separate decision.
 
 The optional closing reflection **What Has Shifted** remains a complete stopping point. A later **Return and Reflect** visit starts with what the person brings that day. These cases define acceptance for the planned ongoing benefit.
 

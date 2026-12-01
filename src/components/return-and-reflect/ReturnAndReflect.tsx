@@ -56,10 +56,32 @@ function ClosingText({ closing }: { closing: Closing }) {
 export function SavedReturnAndReflect({
   entry,
   showSpiritual,
+  onDelete,
 }: {
   entry: SavedReflection;
   showSpiritual: boolean;
+  /** The caller binds this to one stable record and removes the view after success. */
+  onDelete?: () => Promise<void>;
 }) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  const inFlight = useRef(false);
+
+  async function remove() {
+    if (!confirming || !onDelete || inFlight.current) return;
+    inFlight.current = true;
+    setDeleting(true);
+    setDeleteFailed(false);
+    try {
+      await onDelete();
+    } catch {
+      setDeleteFailed(true);
+    } finally {
+      inFlight.current = false;
+      setDeleting(false);
+    }
+  }
   return (
     <section aria-label="Saved reflection">
       <h2>Saved reflection</h2>
@@ -73,6 +95,19 @@ export function SavedReturnAndReflect({
           <p>{entry.reading.text}</p>
           <ClosingText closing={entry.closing} />
         </>
+      )}
+      {onDelete && (
+        confirming ? (
+          <div>
+            <p>Delete this saved reflection?</p>
+            <button type="button" disabled={deleting} onClick={() => { setConfirming(false); setDeleteFailed(false); }}>
+              Keep reflection
+            </button>
+            <button type="button" disabled={deleting} onClick={() => void remove()}>Confirm deletion</button>
+            {deleting && <p role="status">Deleting reflection…</p>}
+            {deleteFailed && <p role="status">Deletion could not be confirmed. You can try again.</p>}
+          </div>
+        ) : <button type="button" onClick={() => setConfirming(true)}>Delete saved reflection</button>
       )}
     </section>
   );
@@ -180,7 +215,15 @@ function Session({ operations, showSpiritual, onSave, onLeave }: Props) {
     move("saving");
     setSaveFailed(false);
     try {
-      await onSave({ checkIn, reading, closing });
+      // Operation results may carry extra runtime fields. Only the material
+      // named in the save notice belongs in the saved record.
+      await onSave({
+        checkIn: { feeling: checkIn.feeling, preference: checkIn.preference, showSpiritual: checkIn.showSpiritual },
+        reading: { text: reading.text, question: reading.question },
+        closing: closing.practice === undefined
+          ? { text: closing.text }
+          : { text: closing.text, practice: closing.practice },
+      });
     } catch {
       if (active("saving")) {
         setSaveFailed(true);

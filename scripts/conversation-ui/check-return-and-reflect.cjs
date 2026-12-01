@@ -32,16 +32,18 @@ const operations = {
     records.readings.push(input);
     await recordCall("reading", signal, options.pause);
     if (options.readError) throw Error("fixture");
-    return { kind: "ok", value: {text: "Fixture reading for " + input.feeling, question: "Fixture question?"} };
+    return { kind: "ok", value: {text: "Fixture reading for " + input.feeling, question: "Fixture question?", diagnostics: "fixture operation metadata"} };
   },
   async closing(input, reading, reply, signal) {
     records.closings.push({input, reading, reply});
     await recordCall("closing", signal, options.pauseClosing);
     if (options.support) return {kind:"support"};
-    return {kind:"ok", value:{text:"Fixture closing", practice:"Fixture optional practice"}};
+    return {kind:"ok", value:{text:"Fixture closing", practice:"Fixture optional practice", rawReply:reply}};
   },
 };
 function App() {
+  const [entries, setEntries] = useState([]);
+  const nextId = React.useRef(1);
   const [open, setOpen] = useState(true);
   const [visit, setVisit] = useState(1);
   const [faith, setFaith] = useState(Boolean(options.faith));
@@ -49,8 +51,15 @@ function App() {
     {open && <button onClick={() => setOpen(false)}>Fixture unmount</button>}
     {open ? <ReturnAndReflect key={visit} operations={options.unavailable ? undefined : operations}
       showSpiritual={faith} onLeave={() => { records.leaves++; setOpen(false); }}
-      onSave={entry => {if (options.saveError) throw Error("fixture"); records.saved.push(entry)}} /> :
-      <>{records.saved.map((entry, i) => <SavedReturnAndReflect key={i} entry={entry} showSpiritual={faith}/>)}
+      onSave={entry => {if (options.saveError) throw Error("fixture"); records.saved.push(entry);
+        const item = {id: nextId.current++, entry};
+        setEntries(previous => [...previous, item]); }} /> :
+      <>{entries.map(({id, entry}) => <SavedReturnAndReflect key={id} entry={entry} showSpiritual={faith}
+          onDelete={async () => {
+            (window.deletions ||= []).push(id);
+            if (options.rejectDeletion) { options.rejectDeletion = false; throw Error("fixture"); }
+            setEntries(previous => previous.filter(item => item.id !== id));
+          }}/>)}
         <button onClick={() => {setVisit(visit+1); setOpen(true)}}>Fixture new visit</button></>}
   </>;
 }
@@ -179,6 +188,8 @@ test("explicit reply, save and read use only the selected session and never rege
   assert.equal(saved.saved.length, 1);
   assert.deepEqual(Object.keys(saved.saved[0]).sort(), ["checkIn", "closing", "reading"]);
   assert.equal(JSON.stringify(saved.saved[0]).includes("A fictional step"), false);
+  assert.deepEqual(Object.keys(saved.saved[0].reading).sort(), ["question", "text"]);
+  assert.deepEqual(Object.keys(saved.saved[0].closing).sort(), ["practice", "text"]);
   assert.equal(saved.leaves, 1);
   await button(page, "Fixture change preference").click();
   await page.getByText(/hidden with your current setting/).waitFor();
@@ -300,4 +311,30 @@ test("a save failure retains the visible closing without generating again", asyn
     [state.readings.length, state.closings.length, state.saved.length, state.leaves],
     [1, 1, 0, 0],
   );
+});
+
+test("reopen two saved check-ins, keep one and delete only the chosen one after a failed attempt", async (t) => {
+  const page = await setup(t, { rejectDeletion: true });
+  for (const feeling of ["Tired", "Grieving"]) {
+    await start(page, feeling);
+    await button(page, "Skip the question").click();
+    await button(page, "Save and leave").click();
+    await button(page, "Fixture new visit").click();
+  }
+  await exit(page);
+  const first = page.getByRole("region", { name: "Saved reflection" }).filter({ hasText: "Fixture reading for Tired" });
+  const second = page.getByRole("region", { name: "Saved reflection" }).filter({ hasText: "Fixture reading for Grieving" });
+  await button(first, "Delete saved reflection").click();
+  await button(first, "Keep reflection").click();
+  assert.deepEqual(await page.evaluate(() => window.deletions || []), []);
+  await button(second, "Delete saved reflection").click();
+  await button(second, "Confirm deletion").click();
+  await second.getByText(/Deletion could not be confirmed/).waitFor();
+  await activateTwice(button(second, "Confirm deletion"));
+  await second.waitFor({ state: "detached" });
+  await first.waitFor();
+  assert.deepEqual(await page.evaluate(() => window.deletions), [2, 2]);
+  const state = await records(page);
+  assert.equal(state.readings.length, 2);
+  assert.equal(state.closings.length, 2);
 });

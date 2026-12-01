@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ComponentType, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { StagingConsole } from "./StagingConsole";
@@ -8,6 +8,11 @@ import {
   privateTypedReviewEnabled,
 } from "./private-session-visibility";
 
+export type SavedReflectionPanelProps = {
+  matchesPrivateSession: () => Promise<boolean>;
+  sessionId: string;
+};
+
 type View = "checking" | "signed-out" | "signed-in" | "unavailable";
 
 /** Private UI entry only. Every staging operation still verifies Auth and its
@@ -15,7 +20,13 @@ type View = "checking" | "signed-out" | "signed-in" | "unavailable";
 export function PrivateStagingSignIn({
   privateReview = privateTypedReviewEnabled(),
   previewIsOpen,
-}: { privateReview?: boolean; previewIsOpen?: () => boolean } = {}) {
+  savedReflectionPanel: SavedReflectionPanel,
+}: {
+  privateReview?: boolean;
+  previewIsOpen?: () => boolean;
+  savedReflectionPanel?: ComponentType<SavedReflectionPanelProps>;
+} = {}) {
+  const strictSession = privateReview || !!SavedReflectionPanel;
   const [view, setView] = useState<View>("checking");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Checking sign-in status…");
@@ -82,7 +93,7 @@ export function PrivateStagingSignIn({
       const id =
         event === "SIGNED_OUT"
           ? null
-          : privateReview
+          : strictSession
             ? privateSessionVisibilityKey(session)
             : (session?.user.id ?? null);
       if (session && event !== "SIGNED_OUT" && !id) {
@@ -108,7 +119,7 @@ export function PrivateStagingSignIn({
       if (!alive.current || ticket !== epoch.current) return;
       if (error && error.name !== "AuthSessionMissingError") throw new Error();
       let id = error ? null : (data.user?.id ?? null);
-      if (id && privateReview) {
+      if (id && strictSession) {
         const local = await supabase.auth.getSession();
         if (!alive.current || ticket !== epoch.current) return;
         if (local.error || local.data.session?.user.id !== id) throw new Error();
@@ -180,7 +191,7 @@ export function PrivateStagingSignIn({
       if (!alive.current || ticket !== epoch.current) return;
       if (error || !data.session || !data.user || data.session.user.id !== data.user.id)
         throw new Error();
-      const id = privateReview ? privateSessionVisibilityKey(data.session) : data.user.id;
+      const id = strictSession ? privateSessionVisibilityKey(data.session) : data.user.id;
       if (!id) throw new Error();
       showIdentity(id);
       setStatus("Signed in for fictional testing.");
@@ -213,7 +224,11 @@ export function PrivateStagingSignIn({
     } catch {
       if (!alive.current || ticket !== epoch.current) return;
       setView("unavailable");
-      setStatus("We couldn’t confirm sign-out. The conversation is hidden. Try signing out again.");
+      setStatus(
+        SavedReflectionPanel
+          ? "We couldn’t confirm sign-out. The saved sample is hidden. Try signing out again."
+          : "We couldn’t confirm sign-out. The conversation is hidden. Try signing out again.",
+      );
     } finally {
       if (alive.current && ticket === epoch.current) {
         pending.current = false;
@@ -222,6 +237,7 @@ export function PrivateStagingSignIn({
     }
   }
 
+  const sessionId = identity.current?.split("/")[1];
   return (
     <>
       <section
@@ -232,9 +248,11 @@ export function PrivateStagingSignIn({
           Private fictional testing
         </h1>
         <p className="mt-3">
-          {privateReview
-            ? "Use your existing fictional tester account. An approved message can be sent to the AI provider. The microphone stays off."
-            : "Use your existing fictional tester account. Replies are simulated and the microphone stays off."}
+          {SavedReflectionPanel
+            ? "Use your existing fictional tester account to check one saved reflection."
+            : privateReview
+              ? "Use your existing fictional tester account. An approved message can be sent to the AI provider. The microphone stays off."
+              : "Use your existing fictional tester account. Replies are simulated and the microphone stays off."}
         </p>
         <p
           role="status"
@@ -308,12 +326,21 @@ export function PrivateStagingSignIn({
           </Button>
         )}
       </section>
-      {view === "signed-in" && (
-        <StagingConsole
-          key={consoleKey}
-          matchesPrivateSession={privateReview ? matchesPrivateSession : undefined}
-        />
-      )}
+      {view === "signed-in" &&
+        (SavedReflectionPanel ? (
+          sessionId && (
+            <SavedReflectionPanel
+              key={consoleKey}
+              matchesPrivateSession={matchesPrivateSession}
+              sessionId={sessionId}
+            />
+          )
+        ) : (
+          <StagingConsole
+            key={consoleKey}
+            matchesPrivateSession={privateReview ? matchesPrivateSession : undefined}
+          />
+        ))}
     </>
   );
 }

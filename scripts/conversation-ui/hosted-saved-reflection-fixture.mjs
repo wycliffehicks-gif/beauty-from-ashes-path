@@ -1,0 +1,110 @@
+// Browser-only stand-ins for Auth and the owner-scoped rehearsal operation.
+// All state is in memory and resets with the isolated browser context.
+const owners = new Map([
+  ["riley@example.invalid", "00000000-0000-4000-8000-000000000201"],
+  ["sam@example.invalid", "00000000-0000-4000-8000-000000000202"],
+]);
+const sample = {
+  checkIn: { feeling: "Not sure", preference: null, showSpiritual: false },
+  reading: {
+    text: "Fictional sample: Riley paused for one quiet minute before an appointment.",
+    question: "What did Riley notice?",
+  },
+  closing: { text: "Fictional sample: Riley chose to pause again tomorrow." },
+};
+const savedOwners = new Set();
+const deletedOwners = new Set();
+const listeners = new Set();
+const operations = [];
+const unexpected = [];
+let session = null;
+let sessionId = null;
+let deferOpen = false;
+let completeOpen;
+
+function signIn(email) {
+  const id = owners.get(email);
+  if (!id) throw new Error("Unknown fictional fixture owner");
+  const user = { id };
+  sessionId = crypto.randomUUID();
+  const claims = btoa(JSON.stringify({ sub: id, session_id: sessionId })).replace(/=+$/, "");
+  session = { user, access_token: "fixture." + claims + ".fixture" };
+  for (const listener of listeners) listener("SIGNED_IN", session);
+  return { data: { user, session }, error: null };
+}
+
+export const useServerFn = (operation) => operation;
+export const supabase = {
+  auth: {
+    getUser: async () => ({ data: { user: session?.user ?? null }, error: null }),
+    getSession: async () => ({ data: { session }, error: null }),
+    onAuthStateChange(listener) {
+      listeners.add(listener);
+      return { data: { subscription: { unsubscribe: () => listeners.delete(listener) } } };
+    },
+    async signInWithPassword({ email, password }) {
+      if (password !== "fixture-only") return { data: {}, error: { name: "InvalidCredentials" } };
+      return signIn(email);
+    },
+    async signOut({ scope }) {
+      if (scope !== "local") throw new Error("Expected a local sign-out");
+      session = null;
+      sessionId = null;
+      for (const listener of listeners) listener("SIGNED_OUT", null);
+      return { error: null };
+    },
+  },
+};
+
+export async function runPrivateSavedReflection({ data, headers }) {
+  if (!session || Object.keys(data).length !== 1 ||
+      new Headers(headers).get("x-bfa-saved-session") !== sessionId) return forbidden();
+  const owner = session.user.id;
+  operations.push(data.action);
+  switch (data.action) {
+    case "list":
+      if (deletedOwners.has(owner)) return { status: "deleted" };
+      return savedOwners.has(owner) ? { status: "present" } : { status: "absent", sample };
+    case "save":
+      if (deletedOwners.has(owner)) throw new Error("Sample was deleted");
+      savedOwners.add(owner);
+      return { status: "saved" };
+    case "open": {
+      const result = savedOwners.has(owner) ? { status: "opened", entry: sample } : { status: "absent" };
+      if (deferOpen) {
+        deferOpen = false;
+        await new Promise((resolve) => { completeOpen = resolve; });
+      }
+      return result;
+    }
+    case "delete":
+      if (!savedOwners.delete(owner)) return { status: "absent" };
+      deletedOwners.add(owner);
+      return { status: "deleted" };
+    default:
+      return forbidden();
+  }
+}
+
+function forbidden() {
+  unexpected.push("Unexpected server operation");
+  throw new Error("Unexpected server operation");
+}
+
+// Any attempt to call an unrelated staging operation fails the test, even if
+// the UI catches its error before a network request can be made.
+export const reviewStagingMessage = forbidden;
+export const runStagingOperation = forbidden;
+
+window.savedWalkthroughFixture = {
+  operations,
+  unexpected,
+  deferNextOpen() { deferOpen = true; },
+  hasPendingOpen: () => Boolean(completeOpen),
+  resolveOpen() {
+    const resolve = completeOpen;
+    completeOpen = undefined;
+    resolve();
+  },
+  switchToOtherOwner() { signIn("sam@example.invalid"); },
+};

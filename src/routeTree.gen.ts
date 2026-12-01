@@ -17,6 +17,7 @@ import { Route as ImportantInformationRouteImport } from './routes/important-inf
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as PilotFeedbackRouteImport } from './routes/pilot-feedback'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as SavedReflectionStagingRouteImport } from './routes/saved-reflection-staging'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ShellIndexRouteImport } from './routes/_shell.index'
 import { Route as ShellJourneyRouteImport } from './routes/_shell.journey'
@@ -68,6 +69,11 @@ const PilotFeedbackRoute = PilotFeedbackRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SavedReflectionStagingRoute = SavedReflectionStagingRouteImport.update({
+  id: '/saved-reflection-staging',
+  path: '/saved-reflection-staging',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRoute = TermsRouteImport.update({
@@ -145,6 +151,7 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof OnboardingRoute
   '/pilot-feedback': typeof PilotFeedbackRoute
   '/privacy': typeof PrivacyRoute
+  '/saved-reflection-staging': typeof SavedReflectionStagingRoute
   '/terms': typeof TermsRoute
   '/journey': typeof ShellJourneyRoute
   '/practices': typeof ShellPracticesRoute
@@ -166,6 +173,7 @@ export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingRoute
   '/pilot-feedback': typeof PilotFeedbackRoute
   '/privacy': typeof PrivacyRoute
+  '/saved-reflection-staging': typeof SavedReflectionStagingRoute
   '/terms': typeof TermsRoute
   '/journey': typeof ShellJourneyRoute
   '/practices': typeof ShellPracticesRoute
@@ -190,6 +198,7 @@ export interface FileRoutesById {
   '/onboarding': typeof OnboardingRoute
   '/pilot-feedback': typeof PilotFeedbackRoute
   '/privacy': typeof PrivacyRoute
+  '/saved-reflection-staging': typeof SavedReflectionStagingRoute
   '/terms': typeof TermsRoute
   '/_shell/journey': typeof ShellJourneyRoute
   '/_shell/practices': typeof ShellPracticesRoute
@@ -215,6 +224,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/pilot-feedback'
     | '/privacy'
+    | '/saved-reflection-staging'
     | '/terms'
     | '/journey'
     | '/practices'
@@ -236,6 +246,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/pilot-feedback'
     | '/privacy'
+    | '/saved-reflection-staging'
     | '/terms'
     | '/journey'
     | '/practices'
@@ -259,6 +270,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/pilot-feedback'
     | '/privacy'
+    | '/saved-reflection-staging'
     | '/terms'
     | '/_shell/journey'
     | '/_shell/practices'
@@ -283,6 +295,7 @@ export interface RootRouteChildren {
   OnboardingRoute: typeof OnboardingRoute
   PilotFeedbackRoute: typeof PilotFeedbackRoute
   PrivacyRoute: typeof PrivacyRoute
+  SavedReflectionStagingRoute: typeof SavedReflectionStagingRoute
   TermsRoute: typeof TermsRoute
   DayDayRoute: typeof DayDayRouteWithChildren
   PracticeIdRoute: typeof PracticeIdRoute
@@ -345,6 +358,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/saved-reflection-staging': {
+      id: '/saved-reflection-staging'
+      path: '/saved-reflection-staging'
+      fullPath: '/saved-reflection-staging'
+      preLoaderRoute: typeof SavedReflectionStagingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -485,6 +505,7 @@ const rootRouteChildren: RootRouteChildren = {
   OnboardingRoute: OnboardingRoute,
   PilotFeedbackRoute: PilotFeedbackRoute,
   PrivacyRoute: PrivacyRoute,
+  SavedReflectionStagingRoute: SavedReflectionStagingRoute,
   TermsRoute: TermsRoute,
   DayDayRoute: DayDayRouteWithChildren,
   PracticeIdRoute: PracticeIdRoute,

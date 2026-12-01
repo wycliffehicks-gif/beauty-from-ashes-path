@@ -213,6 +213,26 @@ async function checkStagingReturn(browser, errors) {
   }
 }
 
+async function checkSavedReflectionReturn(browser, errors) {
+  const context = await browser.newContext({ reducedMotion: "reduce", serviceWorkers: "block" });
+  try {
+    await guardBrowser(context, errors);
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    await page.goto(origin + "/saved-reflection-staging");
+    await page.waitForURL(origin + "/onboarding");
+    for (let i = 0; i < 4; i++) await goForward(page, page.getByTestId("opening-continue"));
+    await acceptAgreement(page);
+    await page.waitForURL(origin + "/saved-reflection-staging");
+    await page.getByText("Private testing is closed.", { exact: true }).waitFor();
+    assert.equal(await page.getByTestId("private-staging-sign-in").count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Check saved sample", exact: true }).count(), 0);
+    console.log("Passed saved reflection onboarding return and closed-origin gate");
+  } finally {
+    await context.close();
+  }
+}
+
 async function completedRow(page, day) {
   const row = page.locator(`[data-testid="${rowId(day)}"][data-state="complete"]`);
   await row.waitFor({ state: "visible" });
@@ -427,6 +447,7 @@ async function main() {
     const errors = [];
     await checkOfflineSupport(browser, errors);
     await checkStagingReturn(browser, errors);
+    await checkSavedReflectionReturn(browser, errors);
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce",
       acceptDownloads: true, serviceWorkers: "block" });
     await guardBrowser(context, errors);

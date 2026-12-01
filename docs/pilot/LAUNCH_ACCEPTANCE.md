@@ -29,7 +29,7 @@ Use the editor-linked hosted preview for the designated project and a valid appr
 
 The invited pilot has a **Return and Reflect** entry on the journey home after all ten days are complete on this device. A person can reread a completed day, consider a question from Day 10 or open an existing practice. The reading uses the same current choices and spiritual preference as the journey export. Selecting an earlier day performs no generation and does not change journey progress.
 
-The fictional check-in fixture also reopens two explicitly saved entries, cancels a deletion, and retries a failed deletion for one selected entry. The save check verifies that raw replies and extra operation fields stay outside the record. The browser fixture keeps entries in memory for the visit. The separate private storage candidate uses a file-backed PostgreSQL test database and fictional authenticated sessions. Run these acceptance cases before connecting the participant interface to saved check-ins.
+The fictional check-in fixture also reopens two explicitly saved entries, cancels a deletion, and retries a failed deletion for one selected entry. The save check verifies that raw replies and extra operation fields stay outside the record. The browser fixture keeps entries in memory for the visit. The storage regression suite uses a file-backed PostgreSQL database and fictional authenticated sessions. The hosted walkthrough uses the existing invited tester and the project's private database.
 
 | Private storage case | Expected result |
 | --- | --- |
@@ -37,7 +37,7 @@ The fictional check-in fixture also reopens two explicitly saved entries, cancel
 | Switch accounts or lose admission | A signed-out, expired or revoked session cannot reopen the entry. A second admitted account cannot list, read or delete the first account’s reading. |
 | Retry and delete | Retrying the same save produces one record. Deleting the selected entry removes its saved text. A delayed save cannot bring it back. Other entries remain available. |
 
-Hosted authenticated storage and new provider-backed check-ins still need integration and acceptance. Continuing commercial access is a separate decision.
+In the private preview, open `/saved-reflection-staging` and sign in as the admitted fictional tester. Save the displayed sample, sign out and verify that the sample is hidden. Sign back in as the same tester, reopen the sample, compare its reading and closing with the original, then delete that sample and check again after a reload. Record which steps passed in the hosted browser. This walkthrough reserves one fictional sample per account. New provider-backed check-ins and continuing commercial access have separate acceptance cases.
 
 The optional closing reflection **What Has Shifted** remains a complete stopping point. A later **Return and Reflect** visit starts with what the person brings that day. These cases define acceptance for the planned ongoing benefit.
 

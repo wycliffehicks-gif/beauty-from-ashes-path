@@ -1,4 +1,4 @@
-// The PostgreSQL engine and encrypted records are real. Auth sessions are local fixtures.
+// Real PostgreSQL, pgcrypto and encrypted envelopes. Auth sessions and the Vault API are disposable fixtures.
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,7 +20,15 @@ const secondEntry: SavedReflection = {
   ...firstEntry,
   closing: { text: "Another fictional closing." },
 };
-const functions = ["bfa_rr_save", "bfa_rr_get", "bfa_rr_list", "bfa_rr_delete"];
+const functions = [
+  "bfa_rr_save",
+  "bfa_rr_get",
+  "bfa_rr_list",
+  "bfa_rr_delete",
+  "bfa_rr_owner_key",
+  "bfa_rr_sample_status",
+];
+const migrationFile = "drizzle/migrations/0012_install_private_reflection_saves.sql";
 type Role = "service_role" | "anon" | "authenticated";
 type Actor = { ownerId: string; authSessionId: string; expiresAt: number };
 
@@ -28,27 +36,42 @@ suite("private Return and Reflect SQL with a reopened on-disk database", () => {
   let dir: string;
   let db: PrivateSpendDatabase;
   let openDatabase: () => Promise<PrivateSpendDatabase>;
-  let key: CryptoKey;
+  let migration: string;
   const sql = async (file: string) => db.exec(await readFile(file, "utf8"));
 
   beforeAll(async () => {
     const { PGlite } = await import(/* @vite-ignore */ pathToFileURL(engine!).href);
+    const { pgcrypto } = await import(
+      /* @vite-ignore */ pathToFileURL(path.join(path.dirname(engine!), "contrib/pgcrypto.js")).href
+    );
     dir = await mkdtemp(path.join(tmpdir(), "bfa-saved-reflections-"));
     db = await PGlite.create({ dataDir: dir });
     await db.exec("CREATE DATABASE bfa_p5_offline_fixture");
     await db.close();
-    openDatabase = () => PGlite.create({ dataDir: dir, database: "bfa_p5_offline_fixture" });
+    openDatabase = () =>
+      PGlite.create({ dataDir: dir, database: "bfa_p5_offline_fixture", extensions: { pgcrypto } });
     db = await openDatabase();
     await sql("scripts/conversation-eval/p5-sql/bootstrap.sql");
     await sql("drizzle/migrations/0000_p3b_locked_conversation_foundation.sql");
     await db.exec(
       "CREATE TABLE auth.sessions (id uuid PRIMARY KEY, user_id uuid NOT NULL, not_after timestamptz)",
     );
-    await sql("docs/pilot/conversation/sql-drafts/return-and-reflect-saves.sql");
-    key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
-      "encrypt",
-      "decrypt",
-    ]);
+    // Match the hosted Vault signatures without connecting to or emulating production encryption at rest.
+    await db.exec(`
+      CREATE SCHEMA extensions;
+      CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
+      CREATE SCHEMA vault;
+      CREATE TABLE vault.secrets (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text UNIQUE, secret text NOT NULL);
+      CREATE VIEW vault.decrypted_secrets AS SELECT id, name, secret AS decrypted_secret FROM vault.secrets;
+      CREATE FUNCTION vault.create_secret(text,text,text,uuid) RETURNS uuid LANGUAGE sql AS $$
+        INSERT INTO vault.secrets (secret,name) VALUES ($1,$2) RETURNING id;
+      $$;
+      INSERT INTO vault.secrets(name, secret) VALUES ('other_fixture', 'unrelated fixture');
+    `);
+    migration = await readFile(migrationFile, "utf8");
+    await db.exec(`BEGIN;
+${migration}
+COMMIT;`);
   }, 60_000);
 
   afterAll(async () => {
@@ -82,8 +105,27 @@ suite("private Return and Reflect SQL with a reopened on-disk database", () => {
     }
   }
 
+  async function deriveKey(actor: Actor) {
+    const { rows } = await asRole("service_role", () =>
+      db.query(
+        "SELECT public.bfa_rr_owner_key(p_owner => $1, p_session => $2, p_token_expires_at => $3) AS value",
+        [actor.ownerId, actor.authSessionId, new Date(actor.expiresAt).toISOString()],
+      ),
+    );
+    const hex = rows[0].value;
+    if (typeof hex !== "string" || !/^[0-9a-f]{64}$/.test(hex))
+      throw Error("Invalid fixture owner key");
+    return crypto.subtle.importKey(
+      "raw",
+      Uint8Array.from(Buffer.from(hex, "hex")),
+      "AES-GCM",
+      false,
+      ["encrypt", "decrypt"],
+    );
+  }
+
   // Validate named RPC arguments using PostgreSQL's real function signatures.
-  function repository(actor: Actor) {
+  function repository(actor: Actor, key: CryptoKey) {
     const auth = () => ({ ...actor, verifiedAt: Date.now() });
     return createSavedReflectionRepository({
       key,
@@ -119,7 +161,7 @@ suite("private Return and Reflect SQL with a reopened on-disk database", () => {
     const actor = await login();
     const id = randomUUID(),
       otherId = randomUUID();
-    const account = repository(actor);
+    const account = repository(actor, await deriveKey(actor));
     await account.save(id, firstEntry);
     await account.save(otherId, secondEntry);
     const stored = await db.query(
@@ -129,13 +171,23 @@ suite("private Return and Reflect SQL with a reopened on-disk database", () => {
     expect(stored.rows[0].envelope).toEqual(expect.stringMatching(/^v1\./));
     expect(stored.rows[0].envelope).not.toContain(firstEntry.reading.text);
     await db.query("DELETE FROM auth.sessions WHERE id=$1", [actor.authSessionId]);
+    await expect(deriveKey(actor)).rejects.toMatchObject({ code: "42501" });
     await expect(account.list()).rejects.toThrow();
     await expect(account.reopen(id)).rejects.toThrow();
     await expect(account.remove(id)).rejects.toThrow();
     await expect(account.save(randomUUID(), firstEntry)).rejects.toThrow();
     await db.close();
     db = await openDatabase();
-    const restored = repository(await login(actor.ownerId));
+    const nextSession = await login(actor.ownerId);
+    // Reapplying the deployment must preserve the original key and all encrypted entries.
+    await db.exec(`BEGIN;
+${migration}
+COMMIT;`);
+    const restored = repository(nextSession, await deriveKey(nextSession));
+    const metadata = await db.query(
+      "SELECT count(*) AS n FROM vault.secrets WHERE name IN ('other_fixture', 'bfa_return_reflect_root_v1')",
+    );
+    expect(metadata.rows).toEqual([{ n: 2 }]);
     const ids = (await restored.list()).map((item) => item.recordId);
     expect(ids.sort()).toEqual([id, otherId].sort());
     expect(await restored.reopen(id)).toEqual(firstEntry);
@@ -161,13 +213,19 @@ suite("private Return and Reflect SQL with a reopened on-disk database", () => {
     const a = await login(),
       b = await login(),
       id = randomUUID();
-    const alice = repository(a),
-      bob = repository(b);
+    const aliceKey = await deriveKey(a);
+    const bobKey = await deriveKey(b);
+    const alice = repository(a, aliceKey),
+      bob = repository(b, bobKey);
     await alice.save(id, firstEntry);
     expect(await bob.list()).toEqual([]);
     expect(await bob.reopen(id)).toBeNull();
     expect(await bob.remove(id)).toBe(false);
-    const mismatch = repository({ ...a, authSessionId: b.authSessionId });
+    // Even with the same owner and ID passed to the AES-GCM reader, the other key cannot decrypt.
+    await expect(repository(a, bobKey).reopen(id)).rejects.toThrow();
+    const wrongSession = { ...a, authSessionId: b.authSessionId };
+    await expect(deriveKey(wrongSession)).rejects.toMatchObject({ code: "42501" });
+    const mismatch = repository(wrongSession, aliceKey);
     await expect(mismatch.reopen(id)).rejects.toThrow();
     await expect(mismatch.remove(id)).rejects.toThrow();
     await bob.save(id, secondEntry);
@@ -176,15 +234,43 @@ suite("private Return and Reflect SQL with a reopened on-disk database", () => {
     expect(await alice.reopen(id)).toEqual(firstEntry);
   });
 
+  it("keeps a deleted sample completed across sign-ins and separate from another owner's status", async () => {
+    const actor = await login();
+    const other = await login();
+    const id = randomUUID();
+    const sampleStatus = async (who: Actor) => {
+      const { rows } = await asRole("service_role", () =>
+        db.query(
+          "SELECT public.bfa_rr_sample_status(p_owner => $1, p_session => $2, p_token_expires_at => $3, p_record => $4) AS status",
+          [who.ownerId, who.authSessionId, new Date(who.expiresAt).toISOString(), id],
+        ),
+      );
+      return rows[0].status;
+    };
+    const account = repository(actor, await deriveKey(actor));
+    expect(await sampleStatus(actor)).toBe("absent");
+    await account.save(id, firstEntry);
+    expect(await sampleStatus(actor)).toBe("present");
+    expect(await sampleStatus(other)).toBe("absent");
+    await account.remove(id);
+    await db.query("DELETE FROM auth.sessions WHERE id=$1", [actor.authSessionId]);
+    await expect(sampleStatus(actor)).rejects.toMatchObject({ code: "42501" });
+    expect(await sampleStatus(await login(actor.ownerId))).toBe("deleted");
+    expect(await sampleStatus(other)).toBe("absent");
+  });
+
   it("rejects an expired token even when its matching session and admission are current", async () => {
     const actor = await login();
     const id = randomUUID();
-    await repository(actor).save(id, firstEntry);
-    const expired = repository({ ...actor, expiresAt: Date.now() - 1 });
+    const key = await deriveKey(actor);
+    await repository(actor, key).save(id, firstEntry);
+    const expiredToken = { ...actor, expiresAt: Date.now() - 1 };
+    await expect(deriveKey(expiredToken)).rejects.toMatchObject({ code: "42501" });
+    const expired = repository(expiredToken, key);
     await expect(expired.reopen(id)).rejects.toThrow();
     await expect(expired.save(randomUUID(), secondEntry)).rejects.toThrow();
     await expect(expired.remove(id)).rejects.toThrow();
-    expect(await repository(actor).reopen(id)).toEqual(firstEntry);
+    expect(await repository(actor, key).reopen(id)).toEqual(firstEntry);
   });
 
   it.each([
@@ -200,9 +286,10 @@ suite("private Return and Reflect SQL with a reopened on-disk database", () => {
   ])("denies each operation after %s", async (_label, update) => {
     const actor = await login(),
       id = randomUUID(),
-      account = repository(actor);
+      account = repository(actor, await deriveKey(actor));
     await account.save(id, firstEntry);
     await db.query(update, [actor.ownerId]);
+    await expect(deriveKey(actor)).rejects.toMatchObject({ code: "42501" });
     await expect(account.list()).rejects.toThrow();
     await expect(account.reopen(id)).rejects.toThrow();
     await expect(account.remove(id)).rejects.toThrow();
@@ -217,6 +304,27 @@ suite("private Return and Reflect SQL with a reopened on-disk database", () => {
     ).toBe(1);
   });
 
+  it.each([
+    ["missing pinned root", "DELETE FROM vault.secrets WHERE name='bfa_return_reflect_root_v1'"],
+    ["missing pin", "DELETE FROM bfa_return_reflect.key_binding"],
+    [
+      "malformed root",
+      "UPDATE vault.secrets SET secret='fixture' WHERE name='bfa_return_reflect_root_v1'",
+    ],
+    [
+      "browser-readable vault",
+      "GRANT USAGE ON SCHEMA vault TO anon; GRANT SELECT ON vault.decrypted_secrets TO anon",
+    ],
+  ])("refuses to install over %s", async (_case, change) => {
+    await db.exec("BEGIN");
+    try {
+      await db.exec(change);
+      await expect(db.exec(migration)).rejects.toThrow(/Private reflection key/);
+    } finally {
+      await db.exec("ROLLBACK");
+    }
+  });
+
   it.each(["anon", "authenticated"] as const)(
     "keeps %s outside the storage table and RPCs",
     async (role) => {
@@ -226,9 +334,15 @@ suite("private Return and Reflect SQL with a reopened on-disk database", () => {
       );
       expect(rows).toHaveLength(functions.length);
       expect(rows.every((row) => row.allowed === false)).toBe(true);
-      await expect(
-        asRole(role, () => db.query("SELECT * FROM bfa_return_reflect.saved_reflections")),
-      ).rejects.toMatchObject({ code: "42501" });
+      for (const relation of [
+        "bfa_return_reflect.saved_reflections",
+        "bfa_return_reflect.key_binding",
+        "vault.decrypted_secrets",
+      ]) {
+        await expect(
+          asRole(role, () => db.query(`SELECT 1 FROM ${relation} LIMIT 0`)),
+        ).rejects.toMatchObject({ code: "42501" });
+      }
     },
   );
 });

@@ -124,6 +124,57 @@ describe("actual controller with controlled hooks and deferred server", () => {
     expect(resolveSavedAiPresentation(request)?.explicitMode).toBeNull();
     expect(disk.has(JOURNEY_AI_STORAGE_KEY)).toBe(false);
   });
+  it("keeps an exact saved reading ready across visits while the availability service is unresponsive", async () => {
+    const request = input();
+    const text = "You can take a moment to notice what feels present today.";
+    expect(save(request, text)).toBe(true);
+    const saved = disk.get(JOURNEY_AI_STORAGE_KEY);
+    const firstCheck = deferred<{ available: boolean }>();
+    const nextCheck = deferred<{ available: boolean; code: string }>();
+    h.state.availability.mockReturnValueOnce(firstCheck.promise).mockReturnValueOnce(nextCheck.promise);
+
+    let ui = await mounted(request);
+    expect(ui).toMatchObject({ availabilityLoading: true, mode: "ai", text, ready: true, canGenerate: false });
+    unmount();
+    ui = await mounted(request);
+    expect(ui).toMatchObject({ availabilityLoading: true, mode: "ai", text, ready: true, canGenerate: false });
+    firstCheck.resolve({ available: true });
+    await ticks();
+    expect(render(request)).toMatchObject({ available: false, availabilityLoading: true, text, ready: true });
+    nextCheck.resolve({ available: false, code: "ai-not-activated" });
+    await ticks();
+    expect(render(request)).toMatchObject({ available: false, availabilityLoading: false, text, ready: true });
+    expect(disk.get(JOURNEY_AI_STORAGE_KEY)).toBe(saved);
+    expect(h.state.generate).not.toHaveBeenCalled();
+  });
+  it("withholds saved AI text and readiness when the answers change during an availability outage", async () => {
+    const request = input();
+    expect(save(request)).toBe(true);
+    const check = deferred<{ available: boolean; code: string }>();
+    h.state.availability.mockReturnValueOnce(check.promise);
+    await mounted(request);
+
+    const changed = { ...request, answers: ["q.state:heavy"] };
+    expect(render(changed, false)).toMatchObject({ mode: "ai", hasSavedReflection: false, text: null, ready: false });
+    check.resolve({ available: false, code: "ai-not-activated" });
+    await ticks();
+    expect(render(changed)).toMatchObject({ mode: "ai", text: null, ready: false, canGenerate: false });
+    expect(h.state.generate).not.toHaveBeenCalled();
+  });
+  it.each([false, true])("restores an explicit written choice before availability (saved AI reading: %s)", async hasSavedAi => {
+    const request = input();
+    if (hasSavedAi) expect(save(request)).toBe(true);
+    expect(saveAiMode("day-01", false, "authored")).toBe(true);
+    const check = deferred<{ available: boolean }>();
+    h.state.availability.mockReturnValueOnce(check.promise);
+
+    const ui = await mounted(request);
+    expect(ui).toMatchObject({ availabilityLoading: true, mode: "authored", hasSavedReflection: hasSavedAi, text: null, ready: true });
+    check.resolve({ available: true });
+    await ticks();
+    expect(render(request)).toMatchObject({ mode: "authored", text: null, ready: true });
+    expect(h.state.generate).not.toHaveBeenCalled();
+  });
   it("withholds old text synchronously before effects when spiritual mode changes", async () => {
     const on = input(1, true), off = input(1, false); save(on, "Prayer may be left unfinished.");
     await mounted(on); expect(render(off, false).text).toBeNull();

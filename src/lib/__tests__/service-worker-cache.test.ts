@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
+import { CA_REGION, GLOBAL_REGION } from "@/content/crisis-registry";
 
 // Executes the actual worker script with synthetic fetch/cache events. No
 // registration, browser, service, credentials or real network is involved.
@@ -84,7 +85,9 @@ describe("service-worker shell updates and offline fallback", () => {
     await w.seed("/day/2", response("OLD DYNAMIC DATA"), "bfa-shell-v1");
     const result = await w.dispatch(request("/day/2", {}, true));
     expect(result!.status).toBe(503);
-    expect(await result!.text()).toContain("Connect to the internet");
+    const html = await result!.text();
+    expect(html).toContain("Connect to the internet");
+    expect(html).toContain('<a href="/support">Support &amp; Safety</a>');
     expect(result!.headers.get("cache-control")).toBe("no-store");
   });
   it("returns an online error instead of hiding it behind the cached shell", async () => {
@@ -104,6 +107,52 @@ describe("service-worker shell updates and offline fallback", () => {
   });
 });
 
+describe("offline public Support & Safety", () => {
+  it.each(["/support", "/support/"])("serves reviewed public help at %s without a cache or network", async path => {
+    const w = worker();
+    w.setStorageUnavailable();
+    const result = await w.dispatch(request(path, {}, true));
+    expect(result!.status).toBe(200);
+    expect(result!.headers.get("cache-control")).toBe("no-store");
+    expect(result!.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    const html = await result!.text();
+    const helpline = CA_REGION.crisisLines.find(line => line.tel === "988")!;
+    expect(html).toContain("<h1>Support &amp; Safety</h1>");
+    expect(html).toContain("This app is not monitored. It cannot see, hear, or respond to emergencies.");
+    expect(html).toContain(CA_REGION.emergencyGuidance);
+    expect(html).toContain(`href="tel:${CA_REGION.emergencyTel}"`);
+    expect(html).toContain(helpline.name);
+    expect(html).toContain(helpline.detail);
+    expect(html).toContain(`href="tel:${helpline.tel}"`);
+    expect(html).toContain(`href="sms:${helpline.sms}"`);
+    expect(html).toContain(GLOBAL_REGION.emergencyGuidance);
+    expect(html).not.toMatch(/<script\b|\bsrc\s*=/i);
+    expect(w.fetch).toHaveBeenCalledTimes(1);
+    expect(w.disk.size).toBe(0);
+  });
+
+  it("never uses a cached home or previously cached route as offline support", async () => {
+    const w = worker();
+    await w.seed("/", response("STALE HOME"));
+    await w.seed("/support", response("STALE PRIVATE WRITING"), "bfa-shell-v1");
+    const result = await w.dispatch(request("/support", {}, true));
+    const html = await result!.text();
+    expect(result!.headers.get("location")).toBeNull();
+    expect(html).toContain("<h1>Support &amp; Safety</h1>");
+    expect(html).not.toContain("STALE");
+    expect(w.stored("/support")).toBeUndefined();
+  });
+
+  it.each([200, 403, 503])("preserves an online %s support response without storing its HTML", async status => {
+    const w = worker();
+    w.fetch.mockResolvedValue(response("ACTUAL ONLINE RESPONSE", "text/html", { "cache-control": "private" }, status));
+    const result = await w.dispatch(request("/support", {}, true));
+    expect(result!.status).toBe(status);
+    expect(await result!.text()).toBe("ACTUAL ONLINE RESPONSE");
+    expect(w.disk.size).toBe(0);
+  });
+});
+
 describe("service-worker request and response cache boundary", () => {
   it.each([
     ["server function", "/_serverFn/getJourneyAiAvailability", {}, false],
@@ -115,6 +164,10 @@ describe("service-worker request and response cache boundary", () => {
     ["source map", "/assets/app-abcdef12.js.map", {}, false],
     ["query-bearing asset", "/assets/app-abcdef12.js?private=sentinel", {}, false],
     ["query-bearing navigation", "/?private=sentinel", {}, true],
+    ["query-bearing support", "/support?private=sentinel", {}, true],
+    ["support request bearing authorization", "/support", { headers: { authorization: "fictional-token" } }, true],
+    ["non-navigation support", "/support", {}, false],
+    ["private staging navigation", "/conversation-staging", {}, true],
     ["foreign origin", "https://elsewhere.example.test/assets/app-abcdef12.js", {}, false],
     ["authorization", "/assets/app-abcdef12.js", { headers: { authorization: "fictional-token" } }, false],
     ["range", "/assets/app-abcdef12.js", { headers: { range: "bytes=0-10" } }, false],

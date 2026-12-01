@@ -279,7 +279,8 @@ export function useJourneyAiReflection(input: JourneyAiRequestInput | null) {
   return {
     available: availability.available, availabilityLoading: availability.loading, loading: availability.loading,
     mode, setMode, status, hasSavedReflection: !!presentation?.stored, text: stored?.text ?? null, paragraphs: stored?.paragraphs ?? [],
-    ready: (!availability.loading || availability.checked) && (mode === "authored" || !!stored),
+    // Only the initial, unchosen mode needs availability to decide what to show.
+    ready: !!stored || (mode === "authored" && (presentation?.explicitMode === "authored" || availability.checked)),
     failure, failureMessage: failure?.message ?? null,
     availabilityFailure: availability.failureCode ? getJourneyAiFailure(availability.failureCode) : null,
     canGenerate: !!presentation && availability.available && !availability.loading && !presentation.stored && !failure && status !== "generating" && aiConsentAccepted(),

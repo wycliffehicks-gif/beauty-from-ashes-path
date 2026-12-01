@@ -62,9 +62,30 @@ async function saved(request) {
   catch { return undefined; }
 }
 
-function offlinePage() {
-  return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Beauty from Ashes</title><body><main><h1>You are offline</h1><p>Connect to the internet and try again.</p></main></body></html>', {
-    status: 503,
+// Keep this public page in the worker so Support is reachable even when Cache
+// Storage is unavailable. The contact details are checked against the registry.
+function offlinePage({ support = false } = {}) {
+  const heading = support ? "Support &amp; Safety" : "You are offline";
+  const content = support ? `
+    <p>You are offline. This app is not monitored. It cannot see, hear, or respond to emergencies.</p>
+    <h2>If you are in immediate danger in Canada</h2>
+    <p>If you are in immediate danger, call 911 where it is available, go to your nearest emergency department, or use your local emergency service. Emergency numbers can differ by location.</p>
+    <p><a href="tel:911">Call 911 where available</a></p>
+    <h2>9-8-8 Suicide Crisis Helpline (Canada)</h2>
+    <p>24/7/365, for suicide crisis support or when you are concerned about someone else. Available by phone and by text.</p>
+    <p><a href="tel:988">Call 988</a> <a href="sms:988">Text 988</a></p>
+    <h2>If you are outside Canada</h2>
+    <p>If you are in immediate danger, please contact your local emergency services now. Numbers vary by country. If you can, reach a trusted person nearby who can stay with you.</p>
+  ` : `
+    <p>Connect to the internet and try again.</p>
+    <p><a href="/support">Support &amp; Safety</a></p>
+  `;
+  return new Response(`<!doctype html><html lang="en-CA"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1"><title>${heading} — Beauty from Ashes</title>
+    <style>:root{color-scheme:light dark}body{font:1.125rem/1.5 system-ui,sans-serif;margin:0}
+      main{max-width:38rem;margin:auto;padding:1rem}h1,h2{line-height:1.2}a{display:inline-block;padding:.6rem .25rem}</style>
+    </head><body><main><h1>${heading}</h1>${content}</main></body></html>`, {
+    status: support ? 200 : 503,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   });
 }
@@ -77,6 +98,7 @@ async function navigate(request, path) {
     if (path === "/") await store(request, response, /^text\/html$/);
     return response;
   } catch {
+    if (path === "/support") return offlinePage({ support: true });
     const shell = await saved(new URL("/", self.location.origin).href);
     if (!shell) return offlinePage();
     // SSR HTML belongs to its original URL. Offline deep links return home,
@@ -102,9 +124,14 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map(key => caches.delete(key))))
-    .then(() => self.clients.claim()));
+  event.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
+      const obsolete = keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME);
+      await Promise.allSettled(obsolete.map(key => caches.delete(key)));
+    } catch { /* Offline support also works without Cache Storage. */ }
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
@@ -115,8 +142,9 @@ self.addEventListener("fetch", (event) => {
       request.cache === "no-store" || /\bno-store\b/i.test(request.headers.get("cache-control") || "")) return;
 
   if (request.mode === "navigate") {
-    const knownPage = NAVIGATION_PATHS.has(url.pathname) || /^\/day\/(?:[1-9]|10)$/.test(url.pathname) || /^\/practice\/[a-z0-9-]{1,80}$/.test(url.pathname);
-    if (knownPage) event.respondWith(navigate(request, url.pathname));
+    const path = url.pathname === "/support/" ? "/support" : url.pathname;
+    const knownPage = NAVIGATION_PATHS.has(path) || /^\/day\/(?:[1-9]|10)$/.test(path) || /^\/practice\/[a-z0-9-]{1,80}$/.test(path);
+    if (knownPage) event.respondWith(navigate(request, path));
     return;
   }
   const expectedType = permittedStaticType(url.pathname);

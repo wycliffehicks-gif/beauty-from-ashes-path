@@ -108,6 +108,56 @@ async function acceptAgreement(page) {
   await begin.click();
 }
 
+async function checkOfflineSupport(browser, errors) {
+  const context = await browser.newContext({ serviceWorkers: "allow", viewport: { width: 390, height: 844 } });
+  try {
+    await guardBrowser(context, errors);
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    await page.goto(origin, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
+
+    // Support has never been opened in this profile. Use the ordinary landing-page link after losing connectivity.
+    const homeLink = page.getByRole("link", { name: "Support & Safety", exact: true }).first();
+    await homeLink.waitFor();
+    await context.setOffline(true);
+    await homeLink.click();
+    await page.waitForURL(origin + "/support");
+    await page.getByRole("heading", { name: "Support & Safety", exact: true }).waitFor();
+    for (const href of ["tel:911", "tel:988", "sms:988"]) {
+      await page.locator(`a[href="${href}"]`).first().waitFor({ state: "visible" });
+    }
+
+    const first = await page.goto(origin + "/support/", { waitUntil: "domcontentloaded" });
+    assert.ok(first?.fromServiceWorker() && first.ok(), "worker serves offline support on a direct visit");
+    await page.getByRole("heading", { name: "Support & Safety", exact: true }).waitFor();
+    assert.match(await page.locator("main").innerText(), /You are offline/);
+
+    // Simulate the browser evicting cached files without uninstalling its active worker.
+    await page.evaluate(async () => Promise.all((await caches.keys()).map((key) => caches.delete(key))));
+    const day = await page.goto(origin + "/day/2", { waitUntil: "domcontentloaded" });
+    assert.ok(day?.fromServiceWorker());
+    assert.equal(day.status(), 503);
+    const supportLink = page.getByRole("link", { name: "Support & Safety", exact: true });
+    await supportLink.click();
+    await page.waitForURL(origin + "/support");
+    await page.getByRole("heading", { name: "Support & Safety", exact: true }).waitFor();
+    assert.match(await page.locator("main").innerText(), /This app is not monitored/);
+    for (const href of ["tel:911", "tel:988", "sms:988"]) {
+      assert.ok(await page.locator(`a[href="${href}"]`).isVisible(), "missing offline action " + href);
+    }
+    assert.equal(await page.locator("script, form").count(), 0);
+    assert.ok(await page.evaluate(async () => !(await caches.match("/support")) && !(await caches.match("/day/2"))));
+
+    await context.setOffline(false);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Crisis lines in Canada", exact: true }).waitFor();
+    console.log("Passed offline Support & Safety: first landing-page link, direct visit, empty cache, contact actions and online recovery");
+  } finally {
+    await context.close();
+  }
+}
+
 async function checkStagingReturn(browser, errors) {
   // Each visit starts with a new tab and empty device preferences.
   for (const scenario of ["staging history", "reload at agreement", "inconsistent history", "URL parameters"]) {
@@ -282,6 +332,7 @@ async function main() {
     browser = await chromium.launch({ executablePath: process.env.BFA_CHROMIUM_EXECUTABLE, headless: true,
       args: ["--disable-background-networking", "--disable-component-update", "--no-first-run"] });
     const errors = [];
+    await checkOfflineSupport(browser, errors);
     await checkStagingReturn(browser, errors);
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce",
       acceptDownloads: true, serviceWorkers: "block" });

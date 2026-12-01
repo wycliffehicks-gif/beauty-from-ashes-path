@@ -27,7 +27,12 @@ export function AgreementGate({ children }: { children: ReactNode }) {
     // a new person can learn what this is before committing. Every other path
     // still routes to onboarding when the current agreement is not accepted.
     if (publicPath || accepted) return;
-    const go = () => navigate({ to: "/onboarding", replace: true });
+    const staging = pathname === "/conversation-staging" || pathname === "/conversation-staging/";
+    const go = () => navigate({
+      to: "/onboarding",
+      state: staging ? { bfaReturnToStaging: true } : {},
+      replace: true,
+    });
     if (isSplashActive()) {
       const off = onSplashEnd(go);
       return () => off();

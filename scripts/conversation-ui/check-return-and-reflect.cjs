@@ -10,16 +10,33 @@ import { createRoot } from "react-dom/client";
 import { ReturnAndReflect, SavedReturnAndReflect } from "./src/components/return-and-reflect/ReturnAndReflect";
 const records = window.records = { readings: [], closings: [], saved: [], leaves: 0 };
 const options = window.fixtureOptions;
+const calls = window.fixtureCalls = { reading: [], closing: [] };
+function recordCall(stage, signal, pause) {
+  const call = { signal, stopped: false };
+  calls[stage].push(call);
+  if (!pause) return;
+  return new Promise((resolve, reject) => {
+    function stop() {
+      call.stopped = true;
+      reject(new DOMException("Fictional operation stopped", "AbortError"));
+    }
+    call.resume = () => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    };
+    if (options.honorAbort) signal.addEventListener("abort", stop, { once: true });
+  });
+}
 const operations = {
-  async reading(input) {
+  async reading(input, signal) {
     records.readings.push(input);
-    if (options.pause) await new Promise(resolve => window.resumeReading = resolve);
+    await recordCall("reading", signal, options.pause);
     if (options.readError) throw Error("fixture");
     return { kind: "ok", value: {text: "Fixture reading for " + input.feeling, question: "Fixture question?"} };
   },
-  async closing(input, reading, reply) {
+  async closing(input, reading, reply, signal) {
     records.closings.push({input, reading, reply});
-    if (options.pauseClosing) await new Promise(resolve => window.resumeClosing = resolve);
+    await recordCall("closing", signal, options.pauseClosing);
     if (options.support) return {kind:"support"};
     return {kind:"ok", value:{text:"Fixture closing", practice:"Fixture optional practice"}};
   },
@@ -29,6 +46,7 @@ function App() {
   const [visit, setVisit] = useState(1);
   const [faith, setFaith] = useState(Boolean(options.faith));
   return <><button onClick={() => setFaith(!faith)}>Fixture change preference</button>
+    {open && <button onClick={() => setOpen(false)}>Fixture unmount</button>}
     {open ? <ReturnAndReflect key={visit} operations={options.unavailable ? undefined : operations}
       showSpiritual={faith} onLeave={() => { records.leaves++; setOpen(false); }}
       onSave={entry => {if (options.saveError) throw Error("fixture"); records.saved.push(entry)}} /> :
@@ -84,6 +102,17 @@ async function setup(t, options = {}) {
 }
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const records = (page) => page.evaluate(() => window.records);
+const resume = (page, stage, index = 0) =>
+  page.evaluate(([stage, index]) => window.fixtureCalls[stage][index].resume(), [stage, index]);
+const callStates = (page, stage) =>
+  page.evaluate(
+    (stage) =>
+      window.fixtureCalls[stage].map(({ signal, stopped }) => ({
+        aborted: signal.aborted,
+        stopped,
+      })),
+    stage,
+  );
 const activateTwice = (control) =>
   control.evaluate((el) => {
     el.click();
@@ -119,12 +148,12 @@ test("double activation creates one reading and one closing, and skipping omits 
   await page.getByLabel("Lonely", { exact: true }).check();
   await activateTwice(button(page, "Read my reflection"));
   assert.equal((await records(page)).readings.length, 1);
-  await page.evaluate(() => window.resumeReading());
+  await resume(page, "reading");
   await page.getByRole("textbox").fill("Discard this fictional draft");
   await activateTwice(button(page, "Skip the question"));
   assert.equal((await records(page)).closings.length, 1);
   assert.equal((await records(page)).closings[0].reply, null);
-  await page.evaluate(() => window.resumeClosing());
+  await resume(page, "closing");
   await page.getByText("One practice you could try: Fixture optional practice").waitFor();
   await exit(page);
   assert.equal((await records(page)).saved.length, 0);
@@ -158,16 +187,83 @@ test("explicit reply, save and read use only the selected session and never rege
   assert.deepEqual((await records(page)).closings, saved.closings);
 });
 
-test("leaving during a reading discards a late result and the next visit stays fresh", async (t) => {
+test("leaving aborts only the old reading when a new visit starts one of its own", async (t) => {
   const page = await setup(t, { pause: true });
   await page.getByLabel("Anxious", { exact: true }).check();
   await button(page, "Read my reflection").click();
   await exit(page);
   await button(page, "Fixture new visit").click();
-  await page.evaluate(() => window.resumeReading());
   assert.equal(await button(page, "Read my reflection").isDisabled(), true);
+  await page.getByLabel("Low", { exact: true }).check();
+  await button(page, "Read my reflection").click();
+  await resume(page, "reading", 0);
+  assert.deepEqual(await callStates(page, "reading"), [
+    { aborted: true, stopped: false },
+    { aborted: false, stopped: false },
+  ]);
   assert.equal(await page.getByRole("textbox").count(), 0);
+  await resume(page, "reading", 1);
+  await page.getByText("Fixture reading for Low").waitFor();
+  assert.equal(await page.getByText("Fixture reading for Anxious").count(), 0);
   assert.deepEqual((await records(page)).saved, []);
+});
+
+test("leaving stops a pending closing after an explicit fictional reply", async (t) => {
+  const page = await setup(t, { pauseClosing: true, honorAbort: true });
+  await start(page);
+  await page.getByRole("textbox").fill("One fictional thought");
+  await button(page, "Use my reply").click();
+  await exit(page);
+  assert.deepEqual(await callStates(page, "closing"), [{ aborted: true, stopped: true }]);
+  assert.deepEqual(await callStates(page, "reading"), [{ aborted: false, stopped: false }]);
+  assert.equal((await records(page)).closings[0].reply, "One fictional thought");
+  assert.deepEqual((await records(page)).saved, []);
+  await button(page, "Fixture new visit").click();
+  await start(page, "Low");
+  assert.equal(await page.getByRole("textbox").inputValue(), "");
+  assert.equal(await button(page, "Save and leave").count(), 0);
+});
+
+for (const stage of ["reading", "closing"]) {
+  test(`changing spiritual preference aborts the pending ${stage} and discards its late result`, async (t) => {
+    const page = await setup(t, { pause: stage === "reading", pauseClosing: stage === "closing" });
+    if (stage === "reading") {
+      await page.getByLabel("Lonely", { exact: true }).check();
+      await button(page, "Read my reflection").click();
+    } else {
+      await start(page);
+      await button(page, "Skip the question").click();
+    }
+    await button(page, "Fixture change preference").click();
+    await resume(page, stage);
+    assert.deepEqual(await callStates(page, stage), [{ aborted: true, stopped: false }]);
+    assert.equal(await button(page, "Read my reflection").isDisabled(), true);
+    assert.equal(await page.getByRole("textbox").count(), 0);
+    assert.equal(await button(page, "Save and leave").count(), 0);
+    assert.deepEqual((await records(page)).saved, []);
+
+    await page.getByLabel("Not sure", { exact: true }).check();
+    await button(page, "Read my reflection").click();
+    if (stage === "reading") await resume(page, "reading", 1);
+    await page.getByText("Fixture reading for Not sure").waitFor();
+    assert.deepEqual(
+      (await records(page)).readings.map(({ showSpiritual }) => showSpiritual),
+      [false, true],
+    );
+  });
+}
+
+test("unmounting the component stops a pending reading without invoking Leave", async (t) => {
+  const page = await setup(t, { pause: true, honorAbort: true });
+  await page.getByLabel("Grieving", { exact: true }).check();
+  await button(page, "Read my reflection").click();
+  await button(page, "Fixture unmount").click();
+  await button(page, "Fixture new visit").waitFor();
+  assert.deepEqual(await callStates(page, "reading"), [{ aborted: true, stopped: true }]);
+  assert.equal((await records(page)).leaves, 0);
+  assert.deepEqual((await records(page)).saved, []);
+  await button(page, "Fixture new visit").click();
+  assert.equal(await button(page, "Read my reflection").isDisabled(), true);
 });
 
 test("unavailable service gives an exit and support without fabricating a reading", async (t) => {

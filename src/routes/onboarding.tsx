@@ -62,6 +62,10 @@ function Opening() {
   const navigate = useNavigate();
   const router = useRouter();
   const search = Route.useSearch();
+  const returnToStaging = useRouterState({
+    select: (s) => s.location.state.bfaReturnToStaging === true,
+  });
+  const destination = returnToStaging ? "/conversation-staging" : "/";
   const [adultConfirmed, setAdultConfirmed] = useState(false);
   const [termsAgreed, setTermsAgreed] = useState(false);
 
@@ -82,7 +86,12 @@ function Opening() {
   const goToStep = (next: number, opts: { replace?: boolean } = {}) => {
     const key = OPENING_KEYS[Math.max(0, Math.min(OPENING_KEYS.length - 1, next))];
     if (key === search.s) return;
-    navigate({ to: "/onboarding", search: { s: key }, replace: opts.replace });
+    navigate({
+      to: "/onboarding",
+      search: { s: key },
+      state: returnToStaging ? { bfaReturnToStaging: true } : {},
+      replace: opts.replace,
+    });
     if (typeof window !== "undefined") window.scrollTo(0, 0);
   };
 
@@ -101,11 +110,8 @@ function Opening() {
 
 
 
-  // Deterministic post-acceptance transition. Home replaces the remaining entry
-  // only once this visit's pushed entries have actually collapsed back to the
-  // exact entry position — no timer, so Home can never land before the collapse
-  // and strand the person back in onboarding, and an unrelated overshot entry
-  // can never be replaced.
+  // Replace the entry that started this visit only after our pushed history
+  // entries have collapsed. The staging return is confined to this tab.
   const [collapsing, setCollapsing] = useState(false);
   // Immediate (pre-rerender) single-flight guard: a rapid double activation must
   // not be able to issue a second history.go.
@@ -115,9 +121,9 @@ function Opening() {
     const entry = entryHistoryIndex.current ?? historyIndex;
     if (historyIndex === entry) {
       setCollapsing(false);
-      navigate({ to: "/", replace: true });
+      navigate({ to: destination, replace: true });
     }
-  }, [collapsing, historyIndex, navigate]);
+  }, [collapsing, historyIndex, navigate, destination]);
 
   const accept = () => {
     if (!canAdvance) return;
@@ -131,12 +137,12 @@ function Opening() {
       },
     });
     // Collapse only the history entries this onboarding visit pushed, then
-    // replace the remaining entry with Home, so browser/Android Back after
+    // replace the remaining entry with the destination, so browser/Android Back after
     // Begin cannot reveal an earlier onboarding screen. Unrelated prior
     // site/browser history is never erased.
     const depth = historyIndex - (entryHistoryIndex.current ?? historyIndex);
     if (depth <= 0) {
-      navigate({ to: "/", replace: true });
+      navigate({ to: destination, replace: true });
       return;
     }
     setCollapsing(true);

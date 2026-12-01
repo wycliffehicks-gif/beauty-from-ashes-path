@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 const feelings = ["Anxious", "Low", "Lonely", "Tired", "Grieving", "Stuck", "Not sure"] as const;
 const preferences = ["Understanding", "Steadiness", "Room for a feeling", "A next step"] as const;
@@ -16,8 +16,13 @@ type Outcome<T> = { kind: "ok"; value: T } | { kind: "support" } | { kind: "unav
 // Neither a temporary reply nor its form state belongs in the saved record.
 export type SavedReflection = Readonly<{ checkIn: CheckIn; reading: Reading; closing: Closing }>;
 export type ReflectionOperations = {
-  reading: (input: CheckIn) => Promise<Outcome<Reading>>;
-  closing: (input: CheckIn, reading: Reading, reply: string | null) => Promise<Outcome<Closing>>;
+  reading: (input: CheckIn, signal: AbortSignal) => Promise<Outcome<Reading>>;
+  closing: (
+    input: CheckIn,
+    reading: Reading,
+    reply: string | null,
+    signal: AbortSignal,
+  ) => Promise<Outcome<Closing>>;
 };
 
 type Props = {
@@ -83,6 +88,7 @@ function Session({ operations, showSpiritual, onSave, onLeave }: Props) {
   const [step, setStep] = useState<Step>(operations ? "check-in" : "unavailable");
   const currentStep = useRef(step);
   const mounted = useRef(false);
+  const pending = useRef<AbortController | null>(null);
   const [feeling, setFeeling] = useState<CheckIn["feeling"] | null>(null);
   const [preference, setPreference] = useState<CheckIn["preference"]>(null);
   const [checkIn, setCheckIn] = useState<CheckIn | null>(null);
@@ -90,10 +96,11 @@ function Session({ operations, showSpiritual, onSave, onLeave }: Props) {
   const [reply, setReply] = useState("");
   const [closing, setClosing] = useState<Closing | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      pending.current?.abort();
     };
   }, []);
 
@@ -109,6 +116,7 @@ function Session({ operations, showSpiritual, onSave, onLeave }: Props) {
   function leave() {
     if (currentStep.current === "left") return;
     move("left");
+    pending.current?.abort();
     setReply("");
     setCheckIn(null);
     setReading(null);
@@ -118,37 +126,53 @@ function Session({ operations, showSpiritual, onSave, onLeave }: Props) {
     onLeave();
   }
 
-  async function begin() {
-    if (currentStep.current !== "check-in" || !feeling || !operations) return;
-    const input = { feeling, preference, showSpiritual };
-    move("getting-reading");
-    setCheckIn(input);
+  async function prepare<T>(
+    waiting: "getting-reading" | "getting-closing",
+    run: (signal: AbortSignal) => Promise<Outcome<T>>,
+    accept: (value: T) => void,
+  ) {
+    const controller = new AbortController();
+    pending.current = controller;
+    move(waiting);
     try {
-      const result = await operations.reading(input);
-      if (!active("getting-reading")) return;
+      const result = await run(controller.signal);
+      if (controller.signal.aborted || !active(waiting)) return;
       if (result.kind !== "ok") return move(result.kind);
-      setReading(result.value);
-      move("question");
+      accept(result.value);
     } catch {
-      if (active("getting-reading")) move("unavailable");
+      if (!controller.signal.aborted && active(waiting)) move("unavailable");
+    } finally {
+      if (pending.current === controller) pending.current = null;
     }
   }
 
-  async function finish(withReply: boolean) {
+  function begin() {
+    if (currentStep.current !== "check-in" || !feeling || !operations) return;
+    const input = { feeling, preference, showSpiritual };
+    setCheckIn(input);
+    return prepare(
+      "getting-reading",
+      (signal) => operations.reading(input, signal),
+      (value) => {
+        setReading(value);
+        move("question");
+      },
+    );
+  }
+
+  function finish(withReply: boolean) {
     if (currentStep.current !== "question" || !operations || !checkIn || !reading) return;
     const sharedReply = withReply ? reply.trim() : null;
     if (withReply && !sharedReply) return;
-    move("getting-closing");
     setReply("");
-    try {
-      const result = await operations.closing(checkIn, reading, sharedReply);
-      if (!active("getting-closing")) return;
-      if (result.kind !== "ok") return move(result.kind);
-      setClosing(result.value);
-      move("finished");
-    } catch {
-      if (active("getting-closing")) move("unavailable");
-    }
+    return prepare(
+      "getting-closing",
+      (signal) => operations.closing(checkIn, reading, sharedReply, signal),
+      (value) => {
+        setClosing(value);
+        move("finished");
+      },
+    );
   }
 
   async function save() {

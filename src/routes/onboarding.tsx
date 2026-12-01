@@ -54,8 +54,10 @@ function Opening() {
   const search = Route.useSearch();
   const historyState = useRouterState({ select: (s) => s.location.state });
   const historyIndex = historyState.__TSR_index ?? router.history.length - 1;
-  const returnToStaging = historyState.bfaReturnToStaging === true;
-  const destination = returnToStaging ? "/conversation-staging" : "/";
+  const returnMarker = historyState.bfaReturnToStaging;
+  const returnToStaging = returnMarker === true || returnMarker === "saved-reflection";
+  const destination = returnMarker === "saved-reflection" ? "/saved-reflection-staging"
+    : returnMarker === true ? "/conversation-staging" : "/";
   const [adultConfirmed, setAdultConfirmed] = useState(false);
   const [termsAgreed, setTermsAgreed] = useState(false);
 
@@ -83,7 +85,7 @@ function Opening() {
       to: "/onboarding",
       search: { s: key },
       state: returnToStaging ? {
-        bfaReturnToStaging: true,
+        bfaReturnToStaging: returnMarker,
         bfaStagingOpeningIndex: entryHistoryIndex.current ?? historyIndex,
       } : {},
       replace: opts.replace,

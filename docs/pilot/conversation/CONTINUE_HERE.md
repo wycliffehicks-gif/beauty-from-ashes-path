@@ -1,5 +1,9 @@
 # Continue here — Beauty from Ashes, 30 November 2026, Toronto
 
+## Private saved check-in walkthrough · 1 December 2026
+
+The private preview route `/saved-reflection-staging` uses existing-user sign-in and the current tester admission. It lets the invited tester save one specified fictional check-in, sign out, reopen the saved reading after signing back in, and delete that entry. A content-free deletion marker prevents an older save from restoring it. The [launch acceptance plan](../LAUNCH_ACCEPTANCE.md) gives the sequence. The dated project handoff records the outcome in the hosted preview. The walkthrough requires no provider call or spending approval.
+
 ## Current checkpoint
 
 The November 27 private birthday-card test is closed. Carl confirmed removal of its two temporary preview settings, existing-user email sign-in off, public signup disabled and anonymous access off. His regular editor-linked preview showed “Private testing is closed.” The hosted SQL result showed zero admitted testers and zero unused approvals. No revocation was needed. Earlier instructions in the archive to create or fund a tester expired with that run. ChatGPT's Lovable connection was subsequently restored and read-only account and project access succeeded.

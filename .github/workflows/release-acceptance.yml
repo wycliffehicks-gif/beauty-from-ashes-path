@@ -62,6 +62,9 @@ jobs:
       - name: Return and Reflect check-in browser fixture
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: node --test scripts/conversation-ui/check-return-and-reflect.cjs
+      - name: Private saved check-in browser rehearsal
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: node --test scripts/conversation-ui/check-hosted-saved-reflection.cjs
       - name: Default production build
         id: build
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}

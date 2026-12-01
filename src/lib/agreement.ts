@@ -11,7 +11,7 @@ import { LEGAL_BUNDLE_VERSION, type Prefs } from "@/lib/prefs";
 // No URL, query string, fragment or credential is stored in this marker.
 declare module "@tanstack/history" {
   interface HistoryState {
-    bfaReturnToStaging?: true;
+    bfaReturnToStaging?: true | "saved-reflection";
     bfaStagingOpeningIndex?: number;
   }
 }

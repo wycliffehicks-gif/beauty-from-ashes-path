@@ -29,7 +29,7 @@ Use the editor-linked hosted preview for the designated project and a valid appr
 
 The invited pilot has a **Return and Reflect** entry on the journey home after all ten days are complete on this device. A person can reread a completed day, consider a question from Day 10 or open an existing practice. The reading uses the same current choices and spiritual preference as the journey export. Selecting an earlier day performs no generation and does not change journey progress.
 
-The separate fictional check-in fixture exercises current feelings, the optional reply, the closing and the save/leave choice. New provider-backed check-ins, private persistent saves for those check-ins and continuing commercial access still need implementation and acceptance.
+The fictional check-in fixture also reopens two explicitly saved entries, cancels a deletion, and retries a failed deletion for one selected entry. The save check verifies that raw replies and extra operation fields stay outside the record. The fixture keeps entries in memory for the visit. New provider-backed check-ins, private persistent saves for those check-ins and continuing commercial access still need implementation and acceptance.
 
 The optional closing reflection **What Has Shifted** remains a complete stopping point. A later **Return and Reflect** visit starts with what the person brings that day. These cases define acceptance for the planned ongoing benefit.
 

@@ -22,6 +22,7 @@ import { Route as ShellIndexRouteImport } from './routes/_shell.index'
 import { Route as ShellJourneyRouteImport } from './routes/_shell.journey'
 import { Route as ShellPracticesRouteImport } from './routes/_shell.practices'
 import { Route as ShellResourcesRouteImport } from './routes/_shell.resources'
+import { Route as ShellReturnAndReflectRouteImport } from './routes/_shell.return-and-reflect'
 import { Route as ShellSettingsRouteImport } from './routes/_shell.settings'
 import { Route as ShellShiftedRouteImport } from './routes/_shell.shifted'
 import { Route as ShellSupportRouteImport } from './routes/_shell.support'
@@ -94,6 +95,11 @@ const ShellResourcesRoute = ShellResourcesRouteImport.update({
   path: '/resources',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellReturnAndReflectRoute = ShellReturnAndReflectRouteImport.update({
+  id: '/return-and-reflect',
+  path: '/return-and-reflect',
+  getParentRoute: () => ShellRoute,
+} as any)
 const ShellSettingsRoute = ShellSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -143,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/journey': typeof ShellJourneyRoute
   '/practices': typeof ShellPracticesRoute
   '/resources': typeof ShellResourcesRoute
+  '/return-and-reflect': typeof ShellReturnAndReflectRoute
   '/settings': typeof ShellSettingsRoute
   '/shifted': typeof ShellShiftedRoute
   '/support': typeof ShellSupportRoute
@@ -163,6 +170,7 @@ export interface FileRoutesByTo {
   '/journey': typeof ShellJourneyRoute
   '/practices': typeof ShellPracticesRoute
   '/resources': typeof ShellResourcesRoute
+  '/return-and-reflect': typeof ShellReturnAndReflectRoute
   '/settings': typeof ShellSettingsRoute
   '/shifted': typeof ShellShiftedRoute
   '/support': typeof ShellSupportRoute
@@ -186,6 +194,7 @@ export interface FileRoutesById {
   '/_shell/journey': typeof ShellJourneyRoute
   '/_shell/practices': typeof ShellPracticesRoute
   '/_shell/resources': typeof ShellResourcesRoute
+  '/_shell/return-and-reflect': typeof ShellReturnAndReflectRoute
   '/_shell/settings': typeof ShellSettingsRoute
   '/_shell/shifted': typeof ShellShiftedRoute
   '/_shell/support': typeof ShellSupportRoute
@@ -210,6 +219,7 @@ export interface FileRouteTypes {
     | '/journey'
     | '/practices'
     | '/resources'
+    | '/return-and-reflect'
     | '/settings'
     | '/shifted'
     | '/support'
@@ -230,6 +240,7 @@ export interface FileRouteTypes {
     | '/journey'
     | '/practices'
     | '/resources'
+    | '/return-and-reflect'
     | '/settings'
     | '/shifted'
     | '/support'
@@ -252,6 +263,7 @@ export interface FileRouteTypes {
     | '/_shell/journey'
     | '/_shell/practices'
     | '/_shell/resources'
+    | '/_shell/return-and-reflect'
     | '/_shell/settings'
     | '/_shell/shifted'
     | '/_shell/support'
@@ -370,6 +382,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellResourcesRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/return-and-reflect': {
+      id: '/_shell/return-and-reflect'
+      path: '/return-and-reflect'
+      fullPath: '/return-and-reflect'
+      preLoaderRoute: typeof ShellReturnAndReflectRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/settings': {
       id: '/_shell/settings'
       path: '/settings'
@@ -426,6 +445,7 @@ interface ShellRouteChildren {
   ShellJourneyRoute: typeof ShellJourneyRoute
   ShellPracticesRoute: typeof ShellPracticesRoute
   ShellResourcesRoute: typeof ShellResourcesRoute
+  ShellReturnAndReflectRoute: typeof ShellReturnAndReflectRoute
   ShellSettingsRoute: typeof ShellSettingsRoute
   ShellShiftedRoute: typeof ShellShiftedRoute
   ShellSupportRoute: typeof ShellSupportRoute
@@ -436,6 +456,7 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellJourneyRoute: ShellJourneyRoute,
   ShellPracticesRoute: ShellPracticesRoute,
   ShellResourcesRoute: ShellResourcesRoute,
+  ShellReturnAndReflectRoute: ShellReturnAndReflectRoute,
   ShellSettingsRoute: ShellSettingsRoute,
   ShellShiftedRoute: ShellShiftedRoute,
   ShellSupportRoute: ShellSupportRoute,

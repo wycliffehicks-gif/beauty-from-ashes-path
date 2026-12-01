@@ -10,7 +10,7 @@ const CACHE_NAME = "bfa-shell-v2";
 const PRECACHE_PATHS = ["/", "/manifest.json", "/favicon.svg"];
 const NAVIGATION_PATHS = new Set([
   "/", "/onboarding", "/terms", "/privacy", "/important-information",
-  "/contact-support", "/pilot-feedback", "/support", "/shifted",
+  "/contact-support", "/pilot-feedback", "/support", "/shifted", "/return-and-reflect",
   "/settings", "/resources", "/practices", "/journey",
 ]);
 const ASSET_PATH = /^\/assets\/[A-Za-z0-9._-]+-[A-Za-z0-9_-]{6,}\.(js|css|woff2?|png|jpe?g|webp|avif|gif|svg)$/;

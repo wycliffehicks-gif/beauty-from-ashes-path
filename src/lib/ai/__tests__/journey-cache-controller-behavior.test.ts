@@ -27,6 +27,7 @@ import { composeJourneyResponseIdentity } from "@/lib/ai/journey-identity";
 import { useJourneyAiReflection, JOURNEY_AVAILABILITY_WAIT_MS, JOURNEY_GENERATION_WAIT_MS, type JourneyAiRequestInput } from "@/lib/ai/useJourneyAiReflection";
 import { JOURNEY_AI_EVENT, JOURNEY_AI_STORAGE_KEY, JOURNEY_AI_CONSENT_KEY, saveAiReflection, readAiReflection, saveAiMode, clearAllAiReflections, recordAiConsent, resolveSavedAiPresentation } from "@/lib/ai/journey-ai-store";
 import { CLEAR_STATUS_EVENT, resetStorageStatusForTests } from "@/lib/storage-status";
+import { readCompletedDayReflection } from "@/lib/journey/completed-reading";
 import { buildReflectionExport, buildPrintableExport } from "@/lib/journey/export";
 import { emptyProgress } from "@/lib/journey/progress";
 
@@ -102,6 +103,64 @@ describe("exact selected AI cache and export", () => {
     denyWrite = true; const request = input(); expect(save(request)).toBe(false);
     expect(resolveSavedAiPresentation(request)?.stored).not.toBeNull();
     expect(resolveSavedAiPresentation(request)?.mode).toBe("ai");
+  });
+});
+
+describe("reading a completed day without opening the generation controller", () => {
+  const off = { hydrated: true, showSpiritual: false };
+  const dayId = "day-01";
+
+  it("returns nothing for an unfinished or unknown day even if a saved reading exists", () => {
+    expect(save(input())).toBe(true);
+    const progress = { ...emptyProgress, completedDays: ["unknown-day", "day-11"] };
+    for (const id of [dayId, "unknown-day", "day-11"]) {
+      expect(readCompletedDayReflection(progress, id, off)).toBeNull();
+    }
+  });
+
+  it("rereads the exact saved text and leaves a mismatched AI selection unavailable", () => {
+    const request = input();
+    const text = "A saved reflection can leave room for what remains unclear.";
+    expect(save(request, text)).toBe(true);
+    const storedBefore = new Map(disk);
+    const writes = vi.spyOn(window.localStorage, "setItem");
+    const removals = vi.spyOn(window.localStorage, "removeItem");
+    const progress = { ...emptyProgress, completedDays: [dayId] };
+    expect(readCompletedDayReflection(progress, dayId, off)).toMatchObject({
+      reflection: text, isAi: true, aiMissing: false,
+    });
+    const changed = {
+      ...progress, answerSets: { [dayId]: { [request.answerMeaningVersion]: ["q.brought:stuck"] } },
+    };
+    const progressBefore = structuredClone(changed);
+    expect(readCompletedDayReflection(changed, dayId, off)).toMatchObject({
+      reflection: "", isAi: true, aiMissing: true,
+    });
+    expect(changed).toEqual(progressBefore);
+    expect(disk).toEqual(storedBefore);
+    expect(writes).not.toHaveBeenCalled();
+    expect(removals).not.toHaveBeenCalled();
+    expect(h.state.availability).not.toHaveBeenCalled();
+    expect(h.state.generate).not.toHaveBeenCalled();
+  });
+
+  it("withholds spiritual choices and their saved reading until the current preference allows them", () => {
+    const request = { ...input(8, true), answers: ["q.route:god"] };
+    const text = "A saved reflection can leave room for what remains unclear.";
+    expect(save(request, text)).toBe(true);
+    const progress = {
+      ...emptyProgress, completedDays: ["day-08"],
+      answerSets: { "day-08": { [request.answerMeaningVersion]: request.answers } },
+    };
+    const before = new Map(disk);
+    for (const preference of [off, { hydrated: false, showSpiritual: true }]) {
+      const reading = readCompletedDayReflection(progress, "day-08", preference);
+      expect(reading?.answers).toEqual([]);
+      expect(reading?.reflection).not.toContain(text);
+    }
+    expect(readCompletedDayReflection(progress, "day-08", { hydrated: true, showSpiritual: true }))
+      .toMatchObject({ answers: request.answers, reflection: text, isAi: true });
+    expect(disk).toEqual(before);
   });
 });
 

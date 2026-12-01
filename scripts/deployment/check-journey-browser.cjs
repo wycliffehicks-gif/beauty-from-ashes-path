@@ -233,10 +233,18 @@ async function completeDay(page, day, selections) {
   }
   const close = page.getByTestId("close-return-home");
   const startCount = selections.length;
+  let writtenReading;
   let screens = 0;
   while (screens < 28) {
     await page.locator("h1").first().waitFor({ state: "visible" });
     if (await close.isVisible()) break;
+    if (new URL(page.url()).searchParams.get("s") === "reflection" && (day === 1 || day === 10)) {
+      const label = page.getByText("Written reflection, drawn from the journey’s authored material.", { exact: true });
+      await label.waitFor();
+      const passages = await label.locator("..").locator("p.bfa-copy, section h2").allInnerTexts();
+      assert.ok(passages.length > 2, "capture the written reading as seen in the daily journey");
+      writtenReading = passages.join("\n\n");
+    }
     const choices = page.locator('[role="group"][aria-labelledby="journey-question-prompt"] button.bfa-journey-choice');
     if (await choices.count()) {
       const choice = choices.first();
@@ -254,6 +262,7 @@ async function completeDay(page, day, selections) {
   await close.click();
   await completedRow(page, day);
   console.log(`Day ${day} completed through ${screens} screens`);
+  return writtenReading;
 }
 
 async function downloadText(page, button, selections) {
@@ -323,6 +332,90 @@ async function checkExports(page, selections) {
   assert.equal(await page.getByTestId("shifted-note-0").inputValue(), "");
 }
 
+const returnPath = origin + "/return-and-reflect";
+const returnLink = (page) => page.getByRole("link", { name: "Return and Reflect", exact: true });
+const dayChooser = (page) => page.getByRole("combobox", { name: "Choose a completed day" });
+const backToJourney = (page) => page.getByRole("link", { name: "Back to your journey", exact: true });
+const normalizeReading = (text) => text.replace(/\s+/g, " ").trim();
+
+async function expectReturnUnavailable(page) {
+  await page.getByTestId("return-ineligible").waitFor();
+  assert.equal(await dayChooser(page).count(), 0);
+  assert.equal(await page.getByTestId("return-reading").count(), 0);
+}
+
+async function checkIncompleteReturn(page) {
+  assert.equal(await returnLink(page).count(), 0);
+  await page.goto(returnPath);
+  await expectReturnUnavailable(page);
+  await backToJourney(page).click();
+  await page.getByTestId(rowId(1)).waitFor();
+}
+
+async function checkPilotReturn(page, readings) {
+  await page.getByRole("link", { name: "Return to Your Journey", exact: true }).click();
+  await returnLink(page).click();
+  const chooser = dayChooser(page);
+  await chooser.waitFor();
+  assert.equal(await chooser.inputValue(), "");
+  assert.equal(await page.getByTestId("return-reading").count(), 0);
+  assert.equal(await chooser.locator("option").count(), 11);
+  await page.getByText("What, if anything, remains open or may deserve care beyond today?", { exact: true }).waitFor();
+  const practice = page.getByRole("link", { name: "Start Where You Are", exact: true });
+  assert.equal(await practice.getAttribute("href"), "/practice/start-where-you-are");
+
+  async function reread(day) {
+    const requests = [];
+    const record = (request) => {
+      if (["fetch", "xhr"].includes(request.resourceType())) requests.push(request.method());
+    };
+    // Observation covers the selection itself; normal document startup performs a pilot-gate check.
+    await page.waitForLoadState("networkidle");
+    page.on("request", record);
+    try {
+      const before = await page.evaluate(() => ({ ...localStorage }));
+      await chooser.selectOption("day-" + String(day).padStart(2, "0"));
+      await page.getByRole("heading", { name: new RegExp("^Day " + day + " · ") }).waitFor();
+      const text = await page.getByTestId("return-reading-text").innerText();
+      assert.equal(normalizeReading(text), normalizeReading(readings[day]), "reread the original daily reading");
+      assert.deepEqual(await page.evaluate(() => ({ ...localStorage })), before);
+      assert.deepEqual(requests, [], "rereading should work entirely on this device");
+    } finally {
+      page.off("request", record);
+    }
+  }
+
+  await reread(1);
+  await reread(10);
+  await page.reload({ waitUntil: "networkidle" });
+  await chooser.waitFor();
+  assert.equal(await chooser.inputValue(), "");
+  await reread(10);
+  await backToJourney(page).click();
+  await returnLink(page).click();
+  await chooser.waitFor();
+  assert.equal(await chooser.inputValue(), "");
+  await reread(1);
+
+  // The browser dispatches real storage events to the open return view when another tab changes access.
+  const otherTab = await page.context().newPage();
+  try {
+    await otherTab.goto(origin + "/support");
+    await otherTab.evaluate(() => localStorage.removeItem("bfa.entitlement.v1"));
+    await expectReturnUnavailable(page);
+    await otherTab.evaluate(() => localStorage.setItem("bfa.entitlement.v1",
+      JSON.stringify({ unlocked: true, source: "purchase" })));
+    await page.reload();
+    await expectReturnUnavailable(page);
+    await backToJourney(page).click();
+    await page.getByTestId("completion-card").waitFor();
+    assert.equal(await returnLink(page).count(), 0, "a purchase marker alone does not establish continuing access");
+  } finally {
+    await otherTab.close();
+  }
+  console.log("Passed pilot Return and Reflect: eligibility, exact rereads, refresh, exit and access withdrawal");
+}
+
 async function main() {
   checkLoopback();
   const server = await startServer();
@@ -347,8 +440,14 @@ async function main() {
     await page.getByTestId(rowId(1)).waitFor({ state: "visible" });
     assert.equal(page.url(), origin + "/");
     const selections = [];
-    for (const day of days) await completeDay(page, day, selections);
+    const readings = {};
+    await checkIncompleteReturn(page);
+    for (const day of days) {
+      readings[day] = await completeDay(page, day, selections);
+      if (day === 4) await checkIncompleteReturn(page);
+    }
     await checkExports(page, selections);
+    await checkPilotReturn(page, readings);
     assert.deepEqual(errors, [], "no page errors, outbound calls, socket, microphone or beacon attempts");
     await server.checkGuard();
     console.log(`PASS: ten days, pilot unlock, reload, exports, print preview and unsaved-note privacy (${selections.length} selections)`);

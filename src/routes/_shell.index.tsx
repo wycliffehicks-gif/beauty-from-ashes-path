@@ -11,6 +11,8 @@ import {
 } from "@/content/journey";
 import { usePrefs } from "@/lib/prefs";
 import { useStorageStatus } from "@/lib/storage-status";
+import { useEntitlement } from "@/lib/journey/entitlement";
+import { getPilotReturnAccess } from "@/lib/journey/pilot-return-access";
 import {
   buildReflectionExport,
   downloadTextFile,
@@ -71,6 +73,7 @@ function JourneyHome() {
   };
   const { persistent, hydrated: storageHydrated } = useStorageStatus();
 
+  const { entitlement, hydrated: entitlementHydrated } = useEntitlement();
   const completed = new Set(progress.completedDays);
   const resume = hydrated && hasMeaningfulProgress(progress) ? progress.locator : null;
   const resumeDay = resume ? getJourneyDayById(resume.dayId) : undefined;
@@ -81,7 +84,7 @@ function JourneyHome() {
   const currentId =
     resumeDay?.id ?? JOURNEY_DAYS.find((d) => !completed.has(d.id))?.id ?? null;
 
-  const allComplete = JOURNEY_DAYS.every((d) => completed.has(d.id));
+  const { allComplete, canReturn } = getPilotReturnAccess(progress.completedDays, entitlement);
 
   return (
     <section ref={contentRef} className="space-y-8 pb-6">
@@ -119,6 +122,11 @@ function JourneyHome() {
               Try a practice now
             </Link>
           </div>
+          {hydrated && entitlementHydrated && canReturn && (
+            <Link to="/return-and-reflect" className="btn-quiet mt-2 w-full">
+              Return and Reflect
+            </Link>
+          )}
           <div className="mt-2 flex flex-col gap-2 sm:flex-row">
             <ExportButton progress={progress} presentation={exportPresentation} />
             <button

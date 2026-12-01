@@ -9,11 +9,12 @@ import {
 import { isValidTime, msUntilNext, normalizeReminder, REMINDER_OFF } from "../reminder";
 
 describe("entitlement", () => {
-  test("the first four days are always available", () => {
+  test("the first three days are always available", () => {
+    expect(FREE_DAYS).toBe(3);
     for (let day = 1; day <= FREE_DAYS; day += 1) {
       expect(isDayUnlocked(day, LOCKED)).toBe(true);
     }
-    expect(firstPaidDay()).toBe(FREE_DAYS + 1);
+    expect(firstPaidDay()).toBe(4);
   });
 
   test("later days require an unlock", () => {

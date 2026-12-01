@@ -177,7 +177,7 @@ describe("B — the Privacy Notice describes what is actually stored", () => {
 
   test("the stored-items list names the pilot access marker and the reminder", () => {
     expect(privacy).toContain(
-      "Whether you opened Days 5–10 during the free pilot. This is an access marker, not a payment record.",
+      "Whether you opened the remaining days during the free pilot. This is an access marker, not a payment record.",
     );
     expect(privacy).toContain("Whether you enabled the optional reminder and the time you chose.");
   });
@@ -209,8 +209,8 @@ describe("B — the Privacy Notice describes what is actually stored", () => {
     expect(privacy).toContain("tells you if that removal cannot be confirmed");
   });
 
-  test("the corrected notice date and legal acceptance version are updated together", () => {
-    expect(privacy).toContain('lastUpdated="October 4, 2026"');
+  test("the local access description is current and the existing privacy agreement still applies", () => {
+    expect(privacy).toContain('lastUpdated="November 30, 2026"');
     expect(read("src/lib/prefs.ts")).toContain(
       'export const LEGAL_BUNDLE_VERSION = "2026-10-04.1";',
     );

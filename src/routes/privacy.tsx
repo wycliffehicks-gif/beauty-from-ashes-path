@@ -23,7 +23,7 @@ export const Route = createFileRoute("/privacy")({
 
 function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" lastUpdated="October 4, 2026">
+    <LegalPage title="Privacy Policy" lastUpdated="November 30, 2026">
       <p>
         Beauty from Ashes is provided by Resurgence Therapeutics. This policy
         explains, in plain language, how information is handled by the current
@@ -85,7 +85,7 @@ function PrivacyPage() {
           same words can be shown again if you return to that page.
         </li>
         <li>
-          Whether you opened Days 5–10 during the free pilot. This is an access
+          Whether you opened the remaining days during the free pilot. This is an access
           marker, not a payment record.
         </li>
         <li>

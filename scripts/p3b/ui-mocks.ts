@@ -10,7 +10,11 @@ const listeners = new Set<() => void>();
 const pending: Pending[] = [];
 const calls: StagingInput[] = [];
 export const runStagingOperation = () => {};
-export const useServerFn = () => ({ data }: { data: StagingInput }) => {
+export function reviewStagingMessage(): never {
+  throw new Error('Private typed review is unavailable in the ordinary staging fixture');
+}
+export const useServerFn = (operation: unknown) => ({ data }: { data: StagingInput }) => {
+  if (operation === reviewStagingMessage) return reviewStagingMessage();
   calls.push(data);
   return new Promise<StagingResult>((resolve, reject) => pending.push({ input: data, resolve, reject: () => reject(new Error('Synthetic failure')) }));
 };

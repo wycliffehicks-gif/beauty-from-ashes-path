@@ -13,11 +13,11 @@
 //    copy-and-flow rehearsal, not commerce.
 
 import { useEffect, useState } from "react";
+import { FREE_DAYS } from "@/content/journey-access";
 
 import { readLocal, removeLocal, writeLocal } from "@/lib/storage-status";
 
-/** Days 1–FREE_DAYS are always available, full strength, at no cost. */
-export const FREE_DAYS = 4;
+export { FREE_DAYS };
 
 /** No checkout exists yet; the boundary unlocks locally and says so. */
 export const PILOT_UNLOCK_MODE = true;

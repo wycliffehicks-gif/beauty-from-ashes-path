@@ -4,9 +4,11 @@
 
 The November 27 private birthday-card test is closed. Carl confirmed removal of its two temporary preview settings, existing-user email sign-in off, public signup disabled and anonymous access off. His regular editor-linked preview showed “Private testing is closed.” The hosted SQL result showed zero admitted testers and zero unused approvals. No revocation was needed. Earlier instructions in the archive to create or fund a tester expired with that run. ChatGPT's Lovable connection was subsequently restored and read-only account and project access succeeded.
 
-The ten-day journey now waits for the device access check before mounting Days 5–10. Days 1–4 continue to open immediately. The route tests cover all ten days and both locked and locally unlocked pilot states. This change concerns the existing pilot access flow. Paid checkout and restoring a purchase remain outstanding.
+Days 1–3 are free at the person’s own pace. Day 4 is the first continuation screen. The invited pilot still gives access to all ten days without a payment. The gate waits for the device access check on Days 4–10 and preserves earlier pilot access and recorded progress. The price, payment schedule, continuing AI allowance and commercial restoration remain open.
 
-The next typed-conversation milestone is the first genuine reply displayed in the signed-in private app thread, reconciled to that send. The earlier evaluator replies and closed birthday-card test do not establish this. A live attempt requires a distinct, newly approved scope, deadline and cost limit. The broader first-sale scope remains the ten-day journey, typed conversation and live voice. The existing SRT and privacy decisions continue to apply.
+The November 30 private test stopped before tester setup or sending. The first genuine typed reply visible in the same hosted conversation, matched to that send’s usage, remains open. The automated private browser and database fixtures use invented messages and responses. New hosted testing requires supported access and a valid scoped approval.
+
+Carl reaffirmed **Return and Reflect**, the approved ongoing experience after Day 10. A person may start a new optional check-in, select what feels present, optionally name what kind of support they want, receive a short grounded reading, answer or skip one question, and choose whether to keep the closing. Returning to saved work should not generate another paid reading. Participant text, live voice, ongoing generated check-ins and commercial checkout each require their own acceptance evidence. See the [launch test plan](../LAUNCH_ACCEPTANCE.md) for the scenarios and passing results.
 
 ## Historical checkpoints
 

@@ -13,7 +13,17 @@ const outputRoot = new URL("../../.output/server/", import.meta.url);
 const READY_MS = 20_000;
 const REQUEST_MS = 2_000;
 const MAX_BODY_BYTES = 4_000_000;
-const PAGE_PATHS = ["/", "/day/1", "/day/10", "/privacy", "/settings"];
+// These routes render some participant content only after browser hydration.
+const PAGES = [
+  ["/", "Beauty from Ashes: The First Journey"],
+  ["/onboarding", "Welcome"],
+  ...Array.from({ length: 10 }, (_, i) => [`/day/${i + 1}`, `Day ${i + 1}:`]),
+  ["/support", "Support & Safety"],
+  ["/privacy", "Privacy Policy"],
+  ["/terms", "Terms of Use"],
+  ["/settings", "Settings"],
+  ["/conversation-staging", "Fictional staging"],
+];
 const ASSET_PATH = /^\/assets\/[A-Za-z0-9._-]+-[A-Za-z0-9_-]{6,}\.(js|css)$/;
 const JAVASCRIPT_TYPE = /^(?:text|application)\/javascript$/;
 
@@ -70,10 +80,10 @@ async function compiledRpcContract() {
   const resolver = await readFile(resolverUrl, "utf8");
   const entries = [
     ...resolver.matchAll(
-      /"([a-f0-9]{16,128})"\s*:\s*\{\s*functionName:\s*"(getJourneyAiAvailability|generateJourneyAiReflection)_createServerFn_handler",\s*importer:\s*\(\)\s*=>\s*import\("(\.\/_ssr\/journey-ai\.functions-[A-Za-z0-9_-]+\.mjs)"\)/g,
+      /"([a-f0-9]{16,128})"\s*:\s*\{\s*functionName:\s*"(getJourneyAiAvailability|generateJourneyAiReflection|readPrivatePreviewAvailability)_createServerFn_handler",\s*importer:\s*\(\)\s*=>\s*import\("(\.\/_ssr\/(?:journey-ai|private-preview)\.functions-[A-Za-z0-9_-]+\.mjs)"\)/g,
     ),
   ];
-  if (entries.length !== 2 || new Set(entries.map((match) => match[2])).size !== 2)
+  if (entries.length !== 3 || new Set(entries.map((match) => match[2])).size !== 3)
     fail("rpc-handlers-not-found");
   const contract = {};
   for (const [, id, name, importer] of entries) {
@@ -91,7 +101,8 @@ async function compiledRpcContract() {
   }
   if (
     contract.getJourneyAiAvailability.method !== "GET" ||
-    contract.generateJourneyAiReflection.method !== "POST"
+    contract.generateJourneyAiReflection.method !== "POST" ||
+    contract.readPrivatePreviewAvailability.method !== "POST"
   )
     fail("rpc-method-changed");
 
@@ -312,15 +323,20 @@ async function main() {
     if (!rootResponse) fail("local-readiness-deadline");
     if (!guardInstalled) fail("fetch-guard-not-installed");
 
-    let rootHtml = "";
-    for (const path of PAGE_PATHS) {
+    const assets = new Set();
+    for (const [path, titlePrefix] of PAGES) {
       phase = `page:${path}`;
       const response = path === "/" ? rootResponse : await fetchLocal(path);
       if (response.status !== 200) fail("page-status-not-200");
       if (mime(response) !== "text/html") fail("page-mime-not-html");
       const html = await boundedText(response);
       if (!/<html\b/i.test(html)) fail("page-document-missing");
-      if (path === "/") rootHtml = html;
+      const title = /<title>([^<]*)<\/title>/i.exec(html)?.[1].replaceAll("&amp;", "&");
+      if (!title?.startsWith(titlePrefix)) fail("page-title-mismatch");
+      if (path === "/support" && !html.includes('href="tel:911"')) fail("emergency-link-missing");
+      if (path === "/conversation-staging" && !/<meta name="robots" content="noindex"/i.test(html))
+        fail("staging-noindex-missing");
+      for (const asset of discoverAssets(html, origin)) assets.add(asset);
     }
 
     phase = "service-worker";
@@ -346,8 +362,6 @@ async function main() {
     if (parsedManifest?.start_url !== "/" || parsedManifest?.scope !== "/")
       fail("manifest-root-scope-invalid");
 
-    phase = "discover-assets";
-    const assets = discoverAssets(rootHtml, origin);
     for (const path of assets) {
       phase = path.endsWith(".js") ? "javascript-asset" : "css-asset";
       const response = await fetchLocal(path);
@@ -362,8 +376,9 @@ async function main() {
     for (const [name, field] of [
       ["getJourneyAiAvailability", "available"],
       ["generateJourneyAiReflection", "ok"],
+      ["readPrivatePreviewAvailability", null],
     ]) {
-      phase = name === "getJourneyAiAvailability" ? "availability-rpc" : "generation-rpc";
+      phase = `rpc:${name}`;
       const fn = rpc[name];
       const headers = {
         "x-tsr-serverFn": "true",
@@ -371,11 +386,11 @@ async function main() {
         origin,
         "sec-fetch-site": "same-origin",
       };
-      if (fn.method === "POST") headers["content-type"] = "application/json";
+      if (name === "generateJourneyAiReflection") headers["content-type"] = "application/json";
       const response = await fetchLocal(fn.path, {
         method: fn.method,
         headers,
-        ...(fn.method === "POST" ? { body: rpc.body } : {}),
+        ...(name === "generateJourneyAiReflection" ? { body: rpc.body } : {}),
       });
       if (
         response.status !== 200 ||
@@ -390,8 +405,13 @@ async function main() {
         fail("rpc-response-decode-failed");
       }
       const result = decoded?.result;
+      if (decoded?.error !== undefined) fail("rpc-error-returned");
+      if (name === "readPrivatePreviewAvailability") {
+        if (result !== false || response.headers.get("cache-control") !== "private, no-store")
+          fail("private-preview-closed-response-missing");
+        continue;
+      }
       if (
-        decoded?.error !== undefined ||
         !result ||
         Object.keys(result).length !== 2 ||
         result[field] !== false ||
@@ -412,11 +432,12 @@ async function main() {
       ok: true,
       mode: "local-ai-off",
       origin,
-      pagesChecked: PAGE_PATHS.length,
+      pagesChecked: PAGES.length,
       serviceWorker: "/sw.js",
       manifest: "/manifest.json",
-      hashedAssetsChecked: assets.length,
+      hashedAssetsChecked: assets.size,
       compiledRpcRefusalsChecked: 2,
+      privatePreviewClosed: true,
       childGlobalFetchAttempts: 0,
     };
   } catch (error) {

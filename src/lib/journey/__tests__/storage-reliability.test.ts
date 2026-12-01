@@ -121,23 +121,46 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("pilot continuation survives blocked storage", () => {
-  test("normal browser: unlocking opens Days 5–10 and persists", () => {
+  test("normal browser: unlocking opens Days 4–10 and persists", () => {
     entitlement.grantPilotUnlock();
     expect(local.map.has("bfa.entitlement.v1")).toBe(true);
     const e = entitlement.readEntitlement();
     expect(e).toEqual({ unlocked: true, source: "pilot" });
-    for (let d = 5; d <= 10; d += 1) expect(entitlement.isDayUnlocked(d, e)).toBe(true);
+    for (let d = 4; d <= 10; d += 1) expect(entitlement.isDayUnlocked(d, e)).toBe(true);
   });
 
-  test("all storage blocked: this visit still opens, Days 1–4 unaffected", () => {
+  test("all storage blocked: this visit still opens, Days 1–3 unaffected", () => {
     local.mode = "throwAll";
     entitlement.grantPilotUnlock();
     const e = entitlement.readEntitlement();
     expect(e.unlocked).toBe(true);
-    for (let d = 1; d <= 4; d += 1) expect(entitlement.isDayUnlocked(d, e)).toBe(true);
+    for (let d = 1; d <= 3; d += 1) expect(entitlement.isDayUnlocked(d, e)).toBe(true);
     expect(entitlement.isDayUnlocked(10, e)).toBe(true);
     // Honest about durability: the saving notice is now warranted.
     expect(storage.isPersistenceAvailable()).toBe(false);
+  });
+
+  test("existing Day 4 progress and reminders survive the change to three free days", () => {
+    progress.saveDayAnswers({ dayId: "day-04", meaningVersion: "v1" }, ["q.when:pressure"]);
+    progress.saveDayReflection("day-04", "A fictional saved reflection.");
+    progress.saveLocator({ dayId: "day-04", step: "close", index: 8 });
+    progress.markDayComplete("day-04");
+    reminder.saveReminder({ enabled: true, time: "20:00" });
+    const savedProgress = local.map.get("bfa.journey.v1");
+    const savedReminder = local.map.get("bfa.reminder.v1");
+    expect(savedProgress).toContain("q.when:pressure");
+
+    expect(entitlement.isDayUnlocked(4, entitlement.readEntitlement())).toBe(false);
+    entitlement.grantPilotUnlock();
+    expect(entitlement.isDayUnlocked(4, entitlement.readEntitlement())).toBe(true);
+    expect(local.map.get("bfa.journey.v1")).toBe(savedProgress);
+    expect(local.map.get("bfa.reminder.v1")).toBe(savedReminder);
+  });
+
+  test("an existing device pilot unlock opens Day 4 without a new grant", () => {
+    local.map.set("bfa.entitlement.v1", JSON.stringify({ unlocked: true, source: "pilot" }));
+    expect(entitlement.isDayUnlocked(4, entitlement.readEntitlement())).toBe(true);
+    expect(events).not.toContain(entitlement.ENTITLEMENT_EVENT);
   });
 
   test("write-only failure with a stale locked value still readable", () => {
@@ -171,7 +194,7 @@ describe("pilot continuation survives blocked storage", () => {
     expect(entitlement.readEntitlement().unlocked).toBe(true);
     entitlement.clearEntitlement();
     expect(entitlement.readEntitlement()).toEqual(entitlement.LOCKED);
-    expect(entitlement.isDayUnlocked(5, entitlement.readEntitlement())).toBe(false);
+    expect(entitlement.isDayUnlocked(4, entitlement.readEntitlement())).toBe(false);
   });
 });
 

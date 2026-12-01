@@ -124,9 +124,14 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map(key => caches.delete(key))))
-    .then(() => self.clients.claim()));
+  event.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
+      const obsolete = keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME);
+      await Promise.allSettled(obsolete.map(key => caches.delete(key)));
+    } catch { /* Offline support also works without Cache Storage. */ }
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", (event) => {

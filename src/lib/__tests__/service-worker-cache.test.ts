@@ -37,7 +37,10 @@ function worker() {
     self, Request, Response, URL, fetch,
     caches: {
       open: async (name: string) => { if (storageUnavailable) throw Error("synthetic cache unavailable"); return cache(name); },
-      keys: async () => [...disk.keys()],
+      keys: async () => {
+        if (storageUnavailable) throw Error("synthetic cache unavailable");
+        return [...disk.keys()];
+      },
       delete: async (name: string) => { deleted.push(name); return disk.delete(name); },
     },
   });
@@ -215,6 +218,15 @@ describe("service-worker request and response cache boundary", () => {
 });
 
 describe("service-worker cache lifecycle", () => {
+  it("claims the open page and serves offline support if Cache Storage is unavailable during activation", async () => {
+    const w = worker();
+    w.setStorageUnavailable();
+    await w.lifecycle("activate");
+    expect(w.self.clients.claim).toHaveBeenCalledTimes(1);
+    const result = await w.dispatch(request("/support", {}, true));
+    expect(await result!.text()).toContain("<h1>Support &amp; Safety</h1>");
+    expect(w.disk.size).toBe(0);
+  });
   it("installs despite unavailable optional files, with no obsolete index.html dependency", async () => {
     const w = worker();
     w.fetch.mockImplementation(async req => {

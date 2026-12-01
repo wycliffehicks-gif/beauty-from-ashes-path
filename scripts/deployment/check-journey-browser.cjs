@@ -117,8 +117,17 @@ async function checkOfflineSupport(browser, errors) {
     await page.goto(origin, { waitUntil: "networkidle" });
     await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
 
-    // Support has never been opened in this profile. Go offline after the actual app registers its worker.
+    // Support has never been opened in this profile. Use the ordinary landing-page link after losing connectivity.
+    const homeLink = page.getByRole("link", { name: "Support & Safety", exact: true }).first();
+    await homeLink.waitFor();
     await context.setOffline(true);
+    await homeLink.click();
+    await page.waitForURL(origin + "/support");
+    await page.getByRole("heading", { name: "Support & Safety", exact: true }).waitFor();
+    for (const href of ["tel:911", "tel:988", "sms:988"]) {
+      await page.locator(`a[href="${href}"]`).first().waitFor({ state: "visible" });
+    }
+
     const first = await page.goto(origin + "/support/", { waitUntil: "domcontentloaded" });
     assert.ok(first?.fromServiceWorker() && first.ok(), "worker serves offline support on a direct visit");
     await page.getByRole("heading", { name: "Support & Safety", exact: true }).waitFor();
@@ -143,7 +152,7 @@ async function checkOfflineSupport(browser, errors) {
     await context.setOffline(false);
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "Crisis lines in Canada", exact: true }).waitFor();
-    console.log("Passed offline Support & Safety: direct visit, empty cache, contact actions and online recovery");
+    console.log("Passed offline Support & Safety: first landing-page link, direct visit, empty cache, contact actions and online recovery");
   } finally {
     await context.close();
   }

@@ -12,6 +12,7 @@ import { LEGAL_BUNDLE_VERSION, type Prefs } from "@/lib/prefs";
 declare module "@tanstack/history" {
   interface HistoryState {
     bfaReturnToStaging?: true;
+    bfaStagingOpeningIndex?: number;
   }
 }
 

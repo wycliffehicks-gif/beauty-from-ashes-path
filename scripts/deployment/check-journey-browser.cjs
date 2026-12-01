@@ -110,7 +110,7 @@ async function acceptAgreement(page) {
 
 async function checkStagingReturn(browser, errors) {
   // Each visit starts with a new tab and empty device preferences.
-  for (const scenario of ["staging history", "reload at agreement", "URL parameters"]) {
+  for (const scenario of ["staging history", "reload at agreement", "inconsistent history", "URL parameters"]) {
     const context = await browser.newContext({ reducedMotion: "reduce", serviceWorkers: "block" });
     try {
       await guardBrowser(context, errors);
@@ -136,14 +136,22 @@ async function checkStagingReturn(browser, errors) {
           await page.goForward();
           await page.waitForURL((url) => url.searchParams.get("s") === "agreement");
         } else {
+          if (scenario === "inconsistent history") {
+            // This index refers to Step 4. It cannot be the start of a five-step visit.
+            await page.evaluate(() => history.replaceState({
+              ...history.state, bfaStagingOpeningIndex: history.state.__TSR_index - 1,
+            }, ""));
+          }
           await page.reload();
         }
         await acceptAgreement(page);
         await page.getByTestId("private-staging-sign-in").waitFor({ state: "visible" });
         assert.equal(page.url(), origin + "/conversation-staging");
         assert.equal(await page.getByRole("button", { name: "New conversation" }).count(), 0);
-        if (scenario === "staging history") {
-          await page.goBack();
+        await page.goBack();
+        if (scenario === "inconsistent history") {
+          await page.waitForURL((url) => url.pathname === "/onboarding" && url.searchParams.get("s") === "how-it-works");
+        } else {
           await page.getByRole("heading", { name: "Support & Safety", exact: true }).waitFor();
           assert.equal(page.url(), origin + "/support");
         }

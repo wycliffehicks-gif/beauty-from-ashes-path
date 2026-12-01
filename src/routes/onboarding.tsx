@@ -10,16 +10,6 @@ import { SupportIcon } from "@/components/Icons";
 import { usePageFocus } from "@/lib/use-page-focus";
 import { keepFocusAboveDock } from "@/lib/focus-dock-clearance";
 
-/** The router's own history position, for a truthful visible Back. */
-function useHistoryIndex(): number {
-  const router = useRouter();
-  return useRouterState({
-    select: (s) =>
-      (s.location.state as { __TSR_index?: number } | undefined)?.__TSR_index ??
-      router.history.length - 1,
-  });
-}
-
 import { LEGAL_BUNDLE_VERSION, usePrefs } from "@/lib/prefs";
 import { AGREEMENT_COPY, OPENING_SCREENS } from "@/content/opening";
 
@@ -62,9 +52,9 @@ function Opening() {
   const navigate = useNavigate();
   const router = useRouter();
   const search = Route.useSearch();
-  const returnToStaging = useRouterState({
-    select: (s) => s.location.state.bfaReturnToStaging === true,
-  });
+  const historyState = useRouterState({ select: (s) => s.location.state });
+  const historyIndex = historyState.__TSR_index ?? router.history.length - 1;
+  const returnToStaging = historyState.bfaReturnToStaging === true;
   const destination = returnToStaging ? "/conversation-staging" : "/";
   const [adultConfirmed, setAdultConfirmed] = useState(false);
   const [termsAgreed, setTermsAgreed] = useState(false);
@@ -72,13 +62,16 @@ function Opening() {
   const fromUrl = search.s ? OPENING_KEYS.indexOf(search.s as (typeof OPENING_KEYS)[number]) : -1;
   const step = fromUrl >= 0 ? fromUrl : 0;
 
-  // The real history position when this onboarding visit began. Only entries
-  // this visit actually pushed may be walked back; a direct load or reload of
-  // ?s=how-it-works or ?s=agreement pushed nothing, so visible Back must move to
-  // the previous opening screen instead of leaving the app.
-  const historyIndex = useHistoryIndex();
+  // A staging visit starts on the first screen and pushes one entry per step.
+  // Restore its starting index after reload only when that count matches the
+  // current step. An ordinary direct link has no staging trail to walk back.
   const entryHistoryIndex = useRef<number | null>(null);
-  if (entryHistoryIndex.current === null) entryHistoryIndex.current = historyIndex;
+  if (entryHistoryIndex.current === null) {
+    const savedIndex = historyState.bfaStagingOpeningIndex;
+    const validStagingIndex = returnToStaging && typeof savedIndex === "number" &&
+      Number.isSafeInteger(savedIndex) && savedIndex >= 0 && historyIndex - savedIndex === step;
+    entryHistoryIndex.current = validStagingIndex ? savedIndex : historyIndex;
+  }
 
   const isAgreement = step === OPENING_SCREENS.length;
   const canAdvance = !isAgreement || (adultConfirmed && termsAgreed);
@@ -89,7 +82,10 @@ function Opening() {
     navigate({
       to: "/onboarding",
       search: { s: key },
-      state: returnToStaging ? { bfaReturnToStaging: true } : {},
+      state: returnToStaging ? {
+        bfaReturnToStaging: true,
+        bfaStagingOpeningIndex: entryHistoryIndex.current ?? historyIndex,
+      } : {},
       replace: opts.replace,
     });
     if (typeof window !== "undefined") window.scrollTo(0, 0);

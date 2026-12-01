@@ -50,6 +50,12 @@ jobs:
       - name: Server startup and capacity model tests
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: node --test scripts/deployment/start-cloud.test.mjs scripts/conversation-eval/p5-capacity/model.test.mjs scripts/conversation-eval/p5-capacity/model.review.test.mjs
+      - name: Concurrent typed and voice accounting in disposable native PostgreSQL
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: |
+          pg_bin=$(pg_config --bindir)
+          BFA_TEST_PG_BIN="$pg_bin" bash scripts/conversation-eval/private-typed/run-local.sh
+          python3 -I scripts/conversation-eval/p5-sql/run-local.py --pg-bin "$pg_bin" --output "$RUNNER_TEMP/bfa-native-voice" --v2 --v2-runtime "$(command -v bun)"
       - name: Signed-in private text browser fixture
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: node --test scripts/p3b/check-private-text-ui.cjs
@@ -57,17 +63,30 @@ jobs:
         id: build
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: node node_modules/vite/bin/vite.js build
-      - name: Keyboard focus and voice-control browser fixtures
+      - name: Keyboard focus browser fixture
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           BFA_UI_CSS=$(find .output/public -name '*.css' -type f -print -quit)
           test -s "$BFA_UI_CSS"
           export BFA_UI_CSS
           node scripts/conversation-ui/check-focus.cjs "$RUNNER_TEMP/bfa-focus"
+      - name: Voice control browser fixture
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          BFA_UI_CSS=$(find .output/public -name '*.css' -type f -print -quit)
+          test -s "$BFA_UI_CSS"
+          export BFA_UI_CSS
           node scripts/conversation-ui/check-voice-controls.cjs "$RUNNER_TEMP/bfa-voice"
       - name: Private cloud build with fictional public configuration
+        id: cloud_build
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         env:
           VITE_BFA_PRIVATE_TYPED_REVIEW: 'true'
           VITE_BFA_PRIVATE_STAGING_SIGN_IN: 'true'
         run: node node_modules/vite/bin/vite.js build --config vite.config.cloud.ts
+      - name: Smoke-test the compiled Node server
+        if: ${{ !cancelled() && steps.cloud_build.outcome == 'success' }}
+        run: node scripts/deployment/smoke-cloud.mjs
+      - name: Complete the ten-day journey in a loopback-only browser
+        if: ${{ !cancelled() && steps.cloud_build.outcome == 'success' }}
+        run: bash scripts/deployment/check-journey-browser.sh

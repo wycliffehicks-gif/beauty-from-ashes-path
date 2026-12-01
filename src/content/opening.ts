@@ -5,6 +5,8 @@
 // Each explanatory screen is deliberately short so it fits a 360px phone
 // viewport without scrolling.
 
+import { PILOT_ACCESS_SUMMARY } from "./journey-access";
+
 export interface OpeningScreen {
   key: "orientation" | "welcome" | "find-here" | "how-it-works";
   /** Small navy line above the heading. */
@@ -60,7 +62,7 @@ export const OPENING_SCREENS: OpeningScreen[] = [
     key: "how-it-works",
     eyebrow: "How the journey works",
     title: "One day at a time, in your own time",
-    lead: "Open a day when you have a little space. Most days are short; a few go deeper.",
+    lead: `Open a day when you have a little space. Most days are short; a few go deeper. ${PILOT_ACCESS_SUMMARY}`,
     points: [
       "You can answer, leave a sentence unfinished, or continue without answering.",
       "Your place is saved on this device when browser storage is available, so you can leave and return. If storage is unavailable, it may exist only in the current tab and can be lost when that tab closes or reloads.",

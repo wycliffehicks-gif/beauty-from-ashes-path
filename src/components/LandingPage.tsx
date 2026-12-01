@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { PILOT_ACCESS_SUMMARY } from "@/content/journey-access";
 import { JOURNEY_DAYS } from "@/content/journey";
 import { VisualMotif } from "@/components/VisualMotifs";
 import { LegalFooter } from "@/components/LegalFooter";
@@ -37,7 +38,7 @@ export function LandingPage() {
       <section className="landing-section">
         <h2 className="bfa-h2 font-serif text-foreground">The ten days</h2>
         <p className="bfa-copy-support mt-1 text-muted-foreground">
-          Each day has a single purpose, one or two questions, and a practice you can try.
+          Each day has a single purpose, one or two questions, and a practice you can try. {PILOT_ACCESS_SUMMARY}
         </p>
         <ol className="landing-day-list">
           {JOURNEY_DAYS.map((d) => (

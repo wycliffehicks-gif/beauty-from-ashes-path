@@ -1,0 +1,241 @@
+// Run through check-journey-browser.sh against the current AI-off Node build.
+const assert = require("node:assert/strict");
+const { spawn, execFileSync } = require("node:child_process");
+const { once } = require("node:events");
+const path = require("node:path");
+const { setTimeout: delay } = require("node:timers/promises");
+const { pathToFileURL } = require("node:url");
+const { chromium } = require(process.env.BFA_PLAYWRIGHT_MODULE);
+
+const source = path.resolve(__dirname, "../..");
+const origin = "http://127.0.0.1:4178";
+const days = Array.from({ length: 10 }, (_, i) => i + 1);
+const note = "FICTIONAL_UNSAVED_REVIEW_NOTE";
+const rowId = (day) => "day-row-day-" + String(day).padStart(2, "0");
+
+function checkLoopback() {
+  const ip = (...args) => JSON.parse(execFileSync("/usr/sbin/ip", ["-j", ...args], { encoding: "utf8" }));
+  const interfaces = ip("link").map((x) => x.ifname);
+  assert.deepEqual(interfaces, ["lo"], "requires a loopback-only namespace");
+  assert.ok([...ip("route"), ...ip("-6", "route")].every((route) => route.dev === "lo"));
+}
+
+async function startServer() {
+  const child = spawn(process.execPath, ["--import", pathToFileURL(path.join(__dirname, "no-outbound-fetch.mjs")).href,
+    path.join(__dirname, "start-cloud.mjs")], {
+    cwd: source,
+    env: { NODE_ENV: "production", HOST: "127.0.0.1", PORT: "4178",
+      JOURNEY_AI_ENABLED: "false", JOURNEY_AI_RELEASE_READY: "false", LIVE_AI_ENABLED: "false" },
+    stdio: ["ignore", "ignore", "inherit", "ipc"],
+  });
+  const stopped = once(child, "exit");
+  let installed = false;
+  child.on("message", (msg) => {
+    if (msg?.type === "bfa-smoke-fetch-guard" && msg.event === "installed") installed = true;
+  });
+  const api = {
+    async ready() {
+      for (let i = 0; i < 80; i++) {
+        assert.equal(child.exitCode, null, "server exited before serving the journey");
+        try {
+          const response = await fetch(origin, { signal: AbortSignal.timeout(1000) });
+          await response.arrayBuffer();
+          if (response.ok && installed) return;
+        } catch { /* listener is not ready yet */ }
+        await delay(250);
+      }
+      throw new Error("AI-off Node build did not become ready with outbound fetch blocked");
+    },
+    async checkGuard() {
+      assert.equal(child.exitCode, null, "server exited during the journey");
+      const reply = once(child, "message", { signal: AbortSignal.timeout(3000) });
+      child.send({ type: "bfa-smoke-fetch-guard-status" });
+      const [msg] = await reply;
+      assert.equal(msg.event, "status");
+      assert.equal(msg.installed, true);
+      assert.equal(msg.attempts, 0);
+    },
+    async close() {
+      if (child.exitCode === null && child.signalCode === null) child.kill();
+      const force = setTimeout(() => child.kill("SIGKILL"), 2000);
+      try { await stopped; } finally { clearTimeout(force); }
+    },
+  };
+  return api;
+}
+
+async function guardBrowser(context, errors) {
+  await context.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin || ["blob:", "data:", "about:"].includes(url.protocol)) return route.continue();
+    if (url.hostname === "fonts.googleapis.com" && route.request().resourceType() === "stylesheet") {
+      return route.fulfill({ status: 200, contentType: "text/css", body: "" });
+    }
+    errors.push("unexpected off-origin request to " + url.hostname);
+    return route.abort("blockedbyclient");
+  });
+  context.on("page", (page) => page.on("pageerror", (err) => errors.push(err.message)));
+  await context.exposeBinding("recordForbiddenJourneyCall", (_source, name) => errors.push(name));
+  await context.addInitScript(() => {
+    window.WebSocket = class { constructor() { void window.recordForbiddenJourneyCall("WebSocket"); throw new Error("WebSocket blocked"); } };
+    if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => {
+      await window.recordForbiddenJourneyCall("microphone"); throw new Error("microphone blocked");
+    };
+    navigator.sendBeacon = () => { void window.recordForbiddenJourneyCall("beacon"); return false; };
+    const open = window.open.bind(window);
+    window.journeyPrintCalls = 0;
+    window.open = (...args) => {
+      const popup = open(...args);
+      if (popup) popup.print = () => { window.journeyPrintCalls++; };
+      return popup;
+    };
+  });
+}
+
+async function goForward(page, button) {
+  const before = page.url();
+  await button.click();
+  await page.waitForURL((url) => url.href !== before);
+}
+async function completedRow(page, day) {
+  const row = page.locator(`[data-testid="${rowId(day)}"][data-state="complete"]`);
+  await row.waitFor({ state: "visible" });
+  assert.match(await row.innerText(), /Finished/);
+}
+async function completeDay(page, day, selections) {
+  assert.equal(await page.getByTestId("completion-card").count(), 0);
+  await page.getByTestId(rowId(day)).click();
+  await page.waitForURL((url) => url.pathname === "/day/" + day);
+  if (day === 4) {
+    const unlock = page.getByTestId("boundary-continue");
+    await unlock.waitFor({ state: "visible" });
+    assert.match(await page.locator("body").innerText(), /There is nothing to pay and nothing to enter/);
+    await unlock.click();
+    await unlock.waitFor({ state: "hidden" });
+    const entitlement = await page.evaluate(() => JSON.parse(localStorage.getItem("bfa.entitlement.v1")));
+    assert.deepEqual(entitlement, { unlocked: true, source: "pilot" });
+  }
+  const close = page.getByTestId("close-return-home");
+  const startCount = selections.length;
+  let screens = 0;
+  while (screens < 28) {
+    await page.locator("h1").first().waitFor({ state: "visible" });
+    if (await close.isVisible()) break;
+    const choices = page.locator('[role="group"][aria-labelledby="journey-question-prompt"] button.bfa-journey-choice');
+    if (await choices.count()) {
+      const choice = choices.first();
+      const label = await choice.locator("span.block").first().innerText();
+      await choice.click();
+      assert.equal(await choice.getAttribute("aria-pressed"), "true");
+      selections.push({ day, label });
+    }
+    await goForward(page, page.getByRole("button", { name: "Continue", exact: true }));
+    screens++;
+  }
+  await close.waitFor({ state: "visible" });
+  assert.ok(screens >= 5 && selections.length > startCount, "expected journey screens and one or more selections");
+  assert.equal(await page.getByTestId("close-next-day").count(), day < 10 ? 1 : 0);
+  await close.click();
+  await completedRow(page, day);
+  console.log(`Day ${day} completed through ${screens} screens`);
+}
+
+async function downloadText(page, button, selections) {
+  const pending = page.waitForEvent("download");
+  await page.getByTestId(button).click();
+  const file = await pending;
+  assert.match(file.suggestedFilename(), /^beauty-from-ashes-reflections-\d{4}-\d\d-\d\d\.txt$/);
+  const stream = await file.createReadStream();
+  const bytes = [];
+  for await (const chunk of stream) bytes.push(chunk);
+  assert.equal(await file.failure(), null);
+  const text = Buffer.concat(bytes).toString("utf8");
+  assert.deepEqual([...text.matchAll(/^Day (\d+) · /gm)].map((match) => Number(match[1])), days);
+  assert.equal((text.match(/^Your reflection:$/gm) || []).length, 10);
+  assert.ok(!text.includes(note));
+  const sections = text.split(/^---\n/gm).slice(1);
+  assert.equal(sections.length, days.length);
+  for (const day of days) {
+    const section = sections[day - 1];
+    assert.ok(section.startsWith(`Day ${day} · `));
+    assert.match(section, /^Your reflection:\n\s*\S/m, "each day has a nonempty reflection");
+    const selectedLines = section.split("\n");
+    for (const { label } of selections.filter((entry) => entry.day === day)) {
+      assert.ok(selectedLines.includes("  • " + label), `Day ${day} export contains its selected label`);
+    }
+  }
+  return text;
+}
+
+async function checkExports(page, selections) {
+  await page.getByTestId("completion-card").waitFor({ state: "visible" });
+  for (const id of ["completion-card", "export-reflections", "export-printable"]) {
+    const item = page.getByTestId(id);
+    await item.scrollIntoViewIfNeeded();
+    const box = await item.boundingBox();
+    assert.ok(box && box.x >= 0 && box.x + box.width <= 391, id + " fits a 390px viewport");
+  }
+  await page.reload({ waitUntil: "networkidle" });
+  for (const day of days) await completedRow(page, day);
+  assert.ok(await page.getByTestId("completion-card").isVisible());
+  const homeText = await downloadText(page, "export-reflections", selections);
+  await page.getByTestId("shifted-link").click();
+  await page.getByTestId("shifted-note-0").fill(note);
+  assert.match(await page.getByTestId("shifted-unsaved-note").innerText(), /not saved/);
+  const reviewText = await downloadText(page, "shifted-export-text", selections);
+  assert.equal(homeText, reviewText);
+  assert.ok(await page.evaluate((text) =>
+    ![...Object.values(localStorage), ...Object.values(sessionStorage)].some((v) => v.includes(text)), note));
+  const opened = page.waitForEvent("popup");
+  await page.getByTestId("shifted-export-print").click();
+  const popup = await opened;
+  await popup.waitForLoadState("domcontentloaded");
+  const printed = await popup.locator("body").textContent();
+  assert.equal(typeof printed, "string");
+  assert.ok(!printed.includes(note));
+  const normalize = (text) => text.replace(/\s+/g, " ").trim();
+  const printable = normalize(printed);
+  for (const line of reviewText.split("\n").filter((line) => line.trim() && line !== "---")) {
+    const expected = line.replace(/^  • /, "• ").replace(/^- /, "").replace(/^(Your selections|Your reflection):$/, "$1");
+    assert.ok(printable.includes(normalize(expected)), "printable includes each export line");
+  }
+  await page.waitForFunction(() => window.journeyPrintCalls === 1);
+  await popup.close();
+  assert.equal(await page.getByTestId("shifted-note-0").inputValue(), note);
+  await page.getByRole("link", { name: "Return to Your Journey", exact: true }).click();
+  await page.getByTestId("shifted-link").click();
+  assert.equal(await page.getByTestId("shifted-note-0").inputValue(), "");
+}
+
+async function main() {
+  checkLoopback();
+  const server = await startServer();
+  let browser;
+  try {
+    await server.ready();
+    browser = await chromium.launch({ executablePath: process.env.BFA_CHROMIUM_EXECUTABLE, headless: true,
+      args: ["--disable-background-networking", "--disable-component-update", "--no-first-run"] });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce",
+      acceptDownloads: true, serviceWorkers: "block" });
+    const errors = [];
+    await guardBrowser(context, errors);
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    await page.goto(origin, { waitUntil: "networkidle" });
+    assert.ok(await page.evaluate(() => Object.keys(localStorage).length === 0));
+    await page.getByRole("link", { name: "Begin the journey", exact: true }).first().click();
+    for (let i = 0; i < 4; i++) await goForward(page, page.getByTestId("opening-continue"));
+    await page.getByTestId("agree-adult").check();
+    await page.getByTestId("agree-terms").check();
+    await page.getByTestId("opening-continue").click();
+    const selections = [];
+    for (const day of days) await completeDay(page, day, selections);
+    await checkExports(page, selections);
+    assert.deepEqual(errors, [], "no page errors, outbound calls, socket, microphone or beacon attempts");
+    await server.checkGuard();
+    console.log(`PASS: ten days, pilot unlock, reload, exports, print preview and unsaved-note privacy (${selections.length} selections)`);
+  } finally {
+    try { await browser?.close(); } finally { await server.close(); }
+  }
+}
+main().catch((error) => { console.error(error); process.exitCode = 1; });

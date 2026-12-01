@@ -27,7 +27,7 @@ function renderDay(
   return renderToStaticMarkup(createElement(Route.options.component!));
 }
 
-test.each([5, 6, 7, 8, 9, 10])(
+test.each([4, 5, 6, 7, 8, 9, 10])(
   "day %i waits for access before rendering the journey or the boundary",
   (day) => {
     const dayPreferences = vi.spyOn(prefs, "usePrefs");
@@ -48,19 +48,31 @@ test.each([5, 6, 7, 8, 9, 10])(
   },
 );
 
-test.each([1, 2, 3, 4])("free day %i renders before the device unlock is read", (day) => {
+test("the Day 4 continuation screen explains the three free days and the no-charge pilot", () => {
+  const html = renderDay(4, true);
+  expect(html).toContain("The first 3 days");
+  expect(html).toContain("Days 4 to 10");
+  expect(html).toContain("There is nothing to pay and nothing to enter.");
+});
+
+test.each([1, 2, 3])("free day %i renders before the device unlock is read", (day) => {
   expect(renderDay(day, false)).toContain('data-testid="arrive-purpose"');
 });
 
-test.each(["reflection", "close"])(
-  "a direct Day 10 link to %s still requires device access and earned progress",
-  (screen) => {
+test.each([
+  [4, "reflection"],
+  [4, "close"],
+  [10, "reflection"],
+  [10, "close"],
+] as const)(
+  "a direct Day %i link to %s still requires device access and earned progress",
+  (day, screen) => {
     const search = { s: screen };
-    const locked = renderDay(10, true, access.LOCKED, search);
+    const locked = renderDay(day, true, access.LOCKED, search);
     expect(locked).toContain('data-testid="boundary-continue"');
     expect(locked).not.toContain('data-testid="arrive-purpose"');
 
-    const unlocked = renderDay(10, true, { unlocked: true, source: "pilot" }, search);
+    const unlocked = renderDay(day, true, { unlocked: true, source: "pilot" }, search);
     expect(unlocked).toContain('data-testid="arrive-purpose"');
     expect(unlocked).not.toContain('data-testid="close-return-home"');
     expect(unlocked).not.toContain(">Your Reflection<");

@@ -18,6 +18,7 @@ createRoot(document.getElementById('root')).render(<StagingConsole/>);`,
     '@tanstack/react-start': path.join(root, 'scripts/p3b/ui-mocks.ts'),
     '@/integrations/supabase/client': path.join(root, 'scripts/p3b/ui-mocks.ts'),
     '@/lib/prefs': path.join(root, 'scripts/p3b/ui-mocks.ts'),
+    '@/lib/ai/conversation/staging/private-typed-review.functions': path.join(root, 'scripts/p3b/ui-mocks.ts'),
     '@/lib/ai/conversation/staging/staging.functions': path.join(root, 'scripts/p3b/ui-mocks.ts'),
   },
   plugins: process.env.P3B_UI_SOURCE ? [{ name: 'local-baseline-only', setup(build) {

@@ -64,10 +64,10 @@ async function saved(request) {
 
 // Keep this public page in the worker so Support is reachable even when Cache
 // Storage is unavailable. The contact details are checked against the registry.
-function offlinePage({ support = false } = {}) {
+function offlinePage({ support = false, timedOut = false } = {}) {
   const heading = support ? "Support &amp; Safety" : "You are offline";
   const content = support ? `
-    <p>You are offline. This app is not monitored. It cannot see, hear, or respond to emergencies.</p>
+    <p>${timedOut ? "The full support page is taking too long to load." : "You are offline."} This app is not monitored. It cannot see, hear, or respond to emergencies.</p>
     <h2>If you are in immediate danger in Canada</h2>
     <p>If you are in immediate danger, call 911 where it is available, go to your nearest emergency department, or use your local emergency service. Emergency numbers can differ by location.</p>
     <p><a href="tel:911">Call 911 where available</a></p>
@@ -90,7 +90,31 @@ function offlinePage({ support = false } = {}) {
   });
 }
 
+// A stalled connection may never reject on its own. Keep the built-in
+// contact options reachable even while the device still reports being online.
+async function navigateSupport(request) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (request.signal.aborted) cancel();
+  else request.signal.addEventListener("abort", cancel, { once: true });
+  let timedOut = false;
+  const deadline = setTimeout(() => {
+    timedOut = true;
+    cancel();
+  }, 4000);
+  try {
+    return await fetch(request, { signal: controller.signal });
+  } catch (error) {
+    if (request.signal.aborted) throw error;
+    return offlinePage({ support: true, timedOut });
+  } finally {
+    clearTimeout(deadline);
+    request.signal.removeEventListener("abort", cancel);
+  }
+}
+
 async function navigate(request, path) {
+  if (path === "/support") return navigateSupport(request);
   try {
     const response = await fetch(request);
     // Only the generic home HTML is a cached shell. Never persist HTML for a
@@ -98,7 +122,6 @@ async function navigate(request, path) {
     if (path === "/") await store(request, response, /^text\/html$/);
     return response;
   } catch {
-    if (path === "/support") return offlinePage({ support: true });
     const shell = await saved(new URL("/", self.location.origin).href);
     if (!shell) return offlinePage();
     // SSR HTML belongs to its original URL. Offline deep links return home,

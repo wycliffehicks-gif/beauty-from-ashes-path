@@ -20,7 +20,7 @@ function request(path: string, options: RequestInit = {}, navigate = false) {
 function worker() {
   const listeners = new Map<string, (event: any) => void>();
   const disk = new Map<string, Map<string, Response>>();
-  const fetch = vi.fn(async (_request: Request): Promise<Response> => { throw Error("synthetic offline"); });
+  const fetch = vi.fn(async (_request: Request, _options?: RequestInit): Promise<Response> => { throw Error("synthetic offline"); });
   const deleted: string[] = [];
   let storageUnavailable = false;
   const cache = (name: string) => {
@@ -34,7 +34,7 @@ function worker() {
   };
   const self = { location: { origin }, addEventListener: (type: string, fn: (event: any) => void) => listeners.set(type, fn), skipWaiting: vi.fn(), clients: { claim: vi.fn() } };
   runInNewContext(source, {
-    self, Request, Response, URL, fetch,
+    self, Request, Response, URL, fetch, AbortController, setTimeout, clearTimeout,
     caches: {
       open: async (name: string) => { if (storageUnavailable) throw Error("synthetic cache unavailable"); return cache(name); },
       keys: async () => {
@@ -143,6 +143,32 @@ describe("offline public Support & Safety", () => {
     expect(html).not.toMatch(/<script\b|\bsrc\s*=/i);
     expect(w.fetch).toHaveBeenCalledTimes(1);
     expect(w.disk.size).toBe(0);
+  });
+
+  it("opens support when the network stalls and restores regular support on a later visit", async () => {
+    vi.useFakeTimers();
+    try {
+      const w = worker();
+      w.setStorageUnavailable();
+      w.fetch.mockImplementationOnce((_request, options) => new Promise((_resolve, reject) => {
+        options?.signal?.addEventListener("abort", () => reject(new Error("request stopped")));
+      }));
+      const pending = w.dispatch(request("/support/", {}, true));
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(w.fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+      const fallback = await pending;
+      expect(fallback!.headers.get("cache-control")).toBe("no-store");
+      const html = await fallback!.text();
+      expect(html).toContain("The full support page is taking too long to load.");
+      expect(html).toContain('href="tel:988"');
+      expect(html).toContain('href="sms:988"');
+      expect(w.fetch).toHaveBeenCalledTimes(1);
+      w.fetch.mockResolvedValueOnce(response("REGULAR SUPPORT"));
+      expect(await (await w.dispatch(request("/support", {}, true)))!.text()).toBe("REGULAR SUPPORT");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("never uses a cached home or previously cached route as offline support", async () => {

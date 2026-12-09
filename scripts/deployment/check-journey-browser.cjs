@@ -138,13 +138,37 @@ async function checkOfflineSupport(browser, errors) {
     const day = await page.goto(origin + "/day/2", { waitUntil: "domcontentloaded" });
     assert.ok(day?.fromServiceWorker());
     assert.equal(day.status(), 503);
+    // Follow the offline fallback with only the keyboard. No phone or text link is activated.
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+    const session = await context.newCDPSession(page);
+    await session.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
     const supportLink = page.getByRole("link", { name: "Support & Safety", exact: true });
-    await supportLink.click();
+    await page.keyboard.press("Tab");
+    assert.ok(await supportLink.evaluate(link => link === document.activeElement));
+    await page.keyboard.press("Enter");
     await page.waitForURL(origin + "/support");
     await page.getByRole("heading", { name: "Support & Safety", exact: true }).waitFor();
     assert.match(await page.locator("main").innerText(), /This app is not monitored/);
+    assert.ok(await page.evaluate(() =>
+      getComputedStyle(document.documentElement).fontSize === "32px" &&
+      matchMedia("(forced-colors: active)").matches &&
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    ), "enlarged text and accessibility settings applied");
+    assert.ok(await page.evaluate(() =>
+      document.documentElement.scrollWidth <= document.documentElement.clientWidth
+    ), "offline support fits the narrow screen without sideways scrolling");
     for (const href of ["tel:911", "tel:988", "sms:988"]) {
-      assert.ok(await page.locator(`a[href="${href}"]`).isVisible(), "missing offline action " + href);
+      await page.keyboard.press("Tab");
+      const focused = page.locator(":focus");
+      assert.equal(await focused.getAttribute("href"), href);
+      assert.ok(await focused.evaluate(link => {
+        const box = link.getBoundingClientRect();
+        const style = getComputedStyle(link);
+        return box.width > 0 && box.height > 0 && box.left >= 0 &&
+          box.right <= document.documentElement.clientWidth &&
+          style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0;
+      }), "focused contact link fits the screen and has a visible outline: " + href);
     }
     assert.equal(await page.locator("script, form").count(), 0);
     assert.ok(await page.evaluate(async () => !(await caches.match("/support")) && !(await caches.match("/day/2"))));

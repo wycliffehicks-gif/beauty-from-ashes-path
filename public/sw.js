@@ -83,7 +83,7 @@ function offlinePage({ support = false, timedOut = false } = {}) {
   return new Response(`<!doctype html><html lang="en-CA"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>${heading} — Beauty from Ashes</title>
     <style>:root{color-scheme:light dark}body{font:1.125rem/1.5 system-ui,sans-serif;margin:0}
-      main{max-width:38rem;margin:auto;padding:1rem}h1,h2{line-height:1.2}a{display:inline-block;padding:.6rem .25rem}</style>
+      main{max-width:38rem;margin:auto;padding:1rem;overflow-wrap:anywhere}h1,h2{line-height:1.2}a{display:inline-block;padding:.6rem .25rem}</style>
     </head><body><main><h1>${heading}</h1>${content}</main></body></html>`, {
     status: support ? 200 : 503,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },

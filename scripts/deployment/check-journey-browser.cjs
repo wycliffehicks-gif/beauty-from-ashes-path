@@ -3,6 +3,8 @@ const assert = require("node:assert/strict");
 const { spawn, execFileSync } = require("node:child_process");
 const { once } = require("node:events");
 const path = require("node:path");
+const { mkdtemp, rm } = require("node:fs/promises");
+const { tmpdir } = require("node:os");
 const { setTimeout: delay } = require("node:timers/promises");
 const { pathToFileURL } = require("node:url");
 const { chromium } = require(process.env.BFA_PLAYWRIGHT_MODULE);
@@ -460,6 +462,62 @@ async function checkPilotReturn(page, readings) {
   console.log("Passed pilot Return and Reflect: eligibility, exact rereads, refresh, exit and access withdrawal");
 }
 
+async function checkResumeAfterBrowserQuit(errors) {
+  const profile = await mkdtemp(path.join(tmpdir(), "bfa-restart-"));
+  let context;
+  async function openJourney() {
+    context = await chromium.launchPersistentContext(profile, {
+      executablePath: process.env.BFA_CHROMIUM_EXECUTABLE, headless: true,
+      viewport: { width: 390, height: 844 }, reducedMotion: "reduce", serviceWorkers: "block",
+      args: ["--disable-background-networking", "--disable-component-update", "--no-first-run"],
+    });
+    await guardBrowser(context, errors);
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    await page.goto(origin, { waitUntil: "networkidle" });
+    return page;
+  }
+  try {
+    let page = await openJourney();
+    await page.getByRole("link", { name: "Begin the journey", exact: true }).first().click();
+    for (let i = 0; i < 4; i++) await goForward(page, page.getByTestId("opening-continue"));
+    await acceptAgreement(page);
+    await page.getByTestId(rowId(1)).click();
+    const next = page.getByRole("button", { name: "Continue", exact: true });
+    const choices = page.locator('button.bfa-journey-choice');
+    for (let i = 0; i < 5 && !await choices.count(); i++) await goForward(page, next);
+    const choice = choices.first();
+    await choice.click();
+    assert.equal(await choice.getAttribute("aria-pressed"), "true");
+    const selectedLabel = await choice.innerText();
+    const questionUrl = page.url();
+    const questionHeading = await page.locator("h1").innerText();
+    await goForward(page, next);
+    await page.waitForFunction(previous => document.querySelector("h1")?.innerText !== previous, questionHeading);
+    const resumeUrl = page.url();
+    const resumeHeading = await page.locator("h1").innerText();
+
+    // Closing a persistent context quits its browser. Reuse only its temporary
+    // profile, with no injected storage or session restoration.
+    await context.close();
+    page = await openJourney();
+    const resume = page.getByTestId("resume-card");
+    assert.match(await resume.innerText(), /Day 1/);
+    await resume.getByRole("link", { name: "Continue", exact: true }).click();
+    await page.waitForURL(resumeUrl);
+    await page.getByRole("heading", { name: resumeHeading, exact: true }).waitFor();
+    await page.getByRole("button", { name: /Back/ }).click();
+    await page.waitForURL(questionUrl);
+    const selected = page.locator('button.bfa-journey-choice[aria-pressed="true"]');
+    assert.equal(await selected.innerText(), selectedLabel);
+    await page.goto(origin + "/day/4");
+    await page.getByTestId("boundary-continue").waitFor();
+    console.log("PASS: browser quit and relaunch restored the Day 1 stage and answer, with the Day 4 boundary intact");
+  } finally {
+    try { await context?.close(); } finally { await rm(profile, { recursive: true, force: true }); }
+  }
+}
+
 async function main() {
   checkLoopback();
   const server = await startServer();
@@ -469,6 +527,7 @@ async function main() {
     browser = await chromium.launch({ executablePath: process.env.BFA_CHROMIUM_EXECUTABLE, headless: true,
       args: ["--disable-background-networking", "--disable-component-update", "--no-first-run"] });
     const errors = [];
+    await checkResumeAfterBrowserQuit(errors);
     await checkOfflineSupport(browser, errors);
     await checkStagingReturn(browser, errors);
     await checkSavedReflectionReturn(browser, errors);

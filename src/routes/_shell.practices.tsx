@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { PRACTICES } from "@/content/practices";
+import { PRACTICES, presentPractice } from "@/content/practices";
+import { usePrefs } from "@/lib/prefs";
 import { usePageFocus } from "@/lib/use-page-focus";
 
 export const Route = createFileRoute("/_shell/practices")({
@@ -25,6 +26,8 @@ export const Route = createFileRoute("/_shell/practices")({
 
 function PracticesPage() {
   const contentRef = usePageFocus({ screenKey: "page:practices" });
+  const [prefs, , ready] = usePrefs();
+  const practices = PRACTICES.map((practice) => presentPractice(practice, ready && prefs.showSpiritual));
   return (
     <section ref={contentRef} className="space-y-8 pb-6">
       <header className="space-y-2">
@@ -40,7 +43,7 @@ function PracticesPage() {
       </header>
 
       <div className="space-y-3">
-        {PRACTICES.map((practice) => (
+        {practices.map((practice) => (
           <Link
             key={practice.id}
             to="/practice/$id"

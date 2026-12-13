@@ -384,8 +384,128 @@ const dayChooser = (page) => page.getByRole("combobox", { name: "Choose a comple
 const backToJourney = (page) => page.getByRole("link", { name: "Back to your journey", exact: true });
 const normalizeReading = (text) => text.replace(/\s+/g, " ").trim();
 
+const startCheckIn = (page) => page.getByRole("button", { name: "Start a check-in", exact: true });
+const privateNote = (page) => page.getByRole("textbox", { name: "A private note (optional)", exact: true });
+const visitButton = (page, name) => page.getByRole("button", { name, exact: true });
+
+async function openWrittenVisit(page, feeling, preference) {
+  await startCheckIn(page).press("Enter");
+  const read = visitButton(page, "Read my reflection");
+  await read.waitFor();
+  assert.equal(await read.isDisabled(), true);
+  assert.equal(await page.locator("input:checked").count(), 0);
+  const choose = page.getByRole("combobox", { name: /What might help today/ });
+  assert.equal(await choose.inputValue(), "");
+  await page.getByRole("radio", { name: feeling, exact: true }).check();
+  if (preference) await choose.selectOption({ label: preference });
+  await read.press("Enter");
+  await privateNote(page).waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === "check-in-title");
+  assert.equal(await privateNote(page).inputValue(), "");
+  assert.equal(page.url(), returnPath);
+}
+
+async function checkWrittenVisit(page) {
+  const stored = () => page.evaluate(() => [{ ...localStorage }, { ...sessionStorage }]);
+  await page.waitForLoadState("networkidle");
+  const before = await stored();
+  const requests = [];
+  const record = (request) => {
+    if (["fetch", "xhr"].includes(request.resourceType())) requests.push(request.method());
+  };
+  page.on("request", record);
+  try {
+    await openWrittenVisit(page, "Grieving", "Room for a feeling");
+    const body = await page.locator("main").innerText();
+    assert.match(body, /many kinds of loss/);
+    assert.match(body, /I am grieving/);
+    assert.equal(await page.locator("main details").count(), 0);
+    await privateNote(page).fill(note);
+    await visitButton(page, "Change choices").click();
+    await visitButton(page, "Read my reflection").click();
+    assert.equal(await privateNote(page).inputValue(), "");
+    await privateNote(page).fill(note);
+    await visitButton(page, "Continue").click();
+    assert.equal(await privateNote(page).count(), 0);
+    assert.equal(await page.getByRole("link", { name: "Lament", exact: true }).getAttribute("href"), "/practice/lament");
+    const pending = page.waitForEvent("download");
+    await visitButton(page, "Download reading").click();
+    const file = await pending;
+    assert.equal(file.suggestedFilename(), "reflection.txt");
+    const stream = await file.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    const saved = Buffer.concat(chunks).toString("utf8");
+    assert.match(saved, /many kinds of loss/);
+    assert.match(saved, /I am grieving/);
+    assert.match(saved, /Do not search for a lesson/);
+    assert.ok(!saved.includes(note));
+    await visitButton(page, "Finish check-in").click();
+    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Start a check-in");
+    await openWrittenVisit(page, "Not sure");
+    assert.match(await page.locator("main").innerText(), /Not being able to tell/);
+    await visitButton(page, "Continue").click();
+    await visitButton(page, "Finish check-in").click();
+    await openWrittenVisit(page, "Tired", "Steadiness");
+    await privateNote(page).fill(note);
+    await visitButton(page, "Leave check-in").click();
+    await startCheckIn(page).waitFor();
+    assert.deepEqual(await stored(), before);
+    assert.deepEqual(requests, [], "no requests for a written visit or its download");
+  } finally {
+    page.off("request", record);
+  }
+
+  await openWrittenVisit(page, "Low");
+  await privateNote(page).fill(note);
+  await page.reload();
+  await startCheckIn(page).waitFor();
+  assert.equal(await privateNote(page).count(), 0);
+
+  const settings = await page.context().newPage();
+  const practice = await page.context().newPage();
+  try {
+    await settings.goto(origin + "/settings");
+    const toggle = settings.getByRole("switch", { name: "Include Scripture and spiritual reflection" });
+    await practice.goto(origin + "/practices");
+    const row = practice.getByTestId("practice-row-sacred-reframing");
+    await row.waitFor();
+    assert.match(await row.innerText(), /Holding Two Truths/);
+    await practice.goto(origin + "/practice/sacred-reframing");
+    const exercise = practice.getByTestId("practice-sacred-reframing");
+    await exercise.waitFor();
+    assert.doesNotMatch(await exercise.innerText(), /about God|Sacred Reframing/);
+    await toggle.click();
+    await exercise.getByText(/about God/).waitFor();
+    await openWrittenVisit(page, "Grieving");
+    const faith = page.locator("main details");
+    await faith.locator("summary").click();
+    await faith.getByText(/Psalm 13:1/).waitFor();
+    await privateNote(page).fill(note);
+    await toggle.click();
+    await startCheckIn(page).waitFor();
+    assert.equal(await privateNote(page).count(), 0);
+    assert.equal(await faith.count(), 0);
+    await exercise.getByText("Holding Two Truths", { exact: true }).waitFor();
+    assert.doesNotMatch(await exercise.innerText(), /about God/);
+    await openWrittenVisit(page, "Lonely");
+    await privateNote(page).fill(note);
+    await page.getByRole("link", { name: "Support & Safety", exact: true }).first().click();
+    await page.waitForURL(origin + "/support");
+    await page.goBack();
+    await startCheckIn(page).waitFor();
+    assert.equal(await privateNote(page).count(), 0);
+  } finally {
+    await practice.close();
+    await settings.close();
+  }
+  console.log("Passed written check-in, private note disposal, download, support exit and spiritual preference");
+}
+
 async function expectReturnUnavailable(page) {
   await page.getByTestId("return-ineligible").waitFor();
+  assert.equal(await startCheckIn(page).count(), 0);
+  assert.equal(await privateNote(page).count(), 0);
   assert.equal(await dayChooser(page).count(), 0);
   assert.equal(await page.getByTestId("return-reading").count(), 0);
 }
@@ -443,6 +563,9 @@ async function checkPilotReturn(page, readings) {
   assert.equal(await chooser.inputValue(), "");
   await reread(1);
 
+  await checkWrittenVisit(page);
+  await openWrittenVisit(page, "Stuck", "A next step");
+  await privateNote(page).fill(note);
   // The browser dispatches real storage events to the open return view when another tab changes access.
   const otherTab = await page.context().newPage();
   try {

@@ -29,7 +29,13 @@ Use the editor-linked hosted preview for the designated project and a valid appr
 
 The invited pilot has a **Return and Reflect** entry on the journey home after all ten days are complete on this device. A person can reread a completed day, consider a question from Day 10 or open an existing practice. The reading uses the same current choices and spiritual preference as the journey export. Selecting an earlier day performs no generation and does not change journey progress.
 
-The fictional check-in fixture also reopens two explicitly saved entries, cancels a deletion, and retries a failed deletion for one selected entry. The save check verifies that raw replies and extra operation fields stay outside the record. The browser fixture keeps entries in memory for the visit. The storage regression suite uses a file-backed PostgreSQL database and fictional authenticated sessions. The hosted walkthrough uses the existing invited tester and the project's private database.
+### Written check-in in the invited pilot
+
+After all ten days, **Start a check-in** offers a short reading using the existing journey passages and this visit’s selections. The free pilot keeps no check-in history. A note is optional and the app never reads its value. **Download reading** keeps only the reading, prompt and closing in a separate text file. A person can also leave without a download. Optional Scripture needs the current setting and a deliberate expansion.
+
+In the compiled journey check, choose grief and room for a feeling. Change choices, continue with a fictional note and inspect the downloaded file. Check an unanswered question, leaving, reload, a round trip through Support and loss of pilot access. Switch the Scripture setting from another tab with the check-in and standalone practice open. Expect the note and active visit to disappear when the setting changes. The same exercise stays available with neutral wording when the setting is off, including by direct link. No request for a reading or storage change should occur during the written check-in. Review the selection of passages and the practice wording with the founder before release.
+
+This written option is separate from the planned provider-backed reading, consent to use a reply and account-based saved check-ins. The fictional check-in fixture also reopens two explicitly saved entries, cancels a deletion, and retries a failed deletion for one selected entry. The save check verifies that raw replies and extra operation fields stay outside the record. The browser fixture keeps entries in memory for the visit. The storage regression suite uses a file-backed PostgreSQL database and fictional authenticated sessions. The hosted walkthrough uses the existing invited tester and the project's private database.
 
 | Private storage case | Expected result |
 | --- | --- |

@@ -1,3 +1,15 @@
+# Beauty from Ashes · 13 December 2026 · Toronto
+
+## Current private pilot
+
+Days 1–3 remain free at the reader's pace. The invited pilot continues through Day 10 on this device. The closing reflection is a complete stopping point. **Return and Reflect** offers a fresh written check-in as well as access to earlier readings. Only today's choices select its passages. No one has to type a note. The app never reads the note, and the optional download contains only the written opening, prompt and closing. Scripture requires the current preference and an additional choice to open the passage. Reframing remains available with neutral wording when that preference is off.
+
+Use [launch acceptance](../LAUNCH_ACCEPTANCE.md) and the latest dated handoff for evidence and outstanding work. The written visit leaves the separate account test, provider-backed text, voice, commercial access, founder review and physical device checks open. Keep the hosted fictional sample intact until the original tester can reopen it through the ordinary interface. Verify its reading and closing before the single-sample deletion check. Check the newest evidence before repeating any test.
+
+The November 27 test was closed. The November 30 one-message window expired without a send. The continuing tester admission ends at the start of January 1, 2027 in Toronto and carries no funding. Neither the older instructions below nor permission to edit the app reopen a test, grant spending, enable participant AI or authorize publication.
+
+## Historical record through 1 December 2026
+
 # Continue here — Beauty from Ashes, 30 November 2026, Toronto
 
 ## Private saved check-in walkthrough · 1 December 2026

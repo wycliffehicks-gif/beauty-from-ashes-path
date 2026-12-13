@@ -3,11 +3,13 @@
 export interface PracticeStep {
   heading?: string;
   body: string;
+  neutralBody?: string;
 }
 
 export interface Practice {
   id: string;
   title: string;
+  neutralTitle?: string;
   purpose: string;
   duration: string;
   steps: PracticeStep[];
@@ -102,6 +104,7 @@ export const PRACTICES: Practice[] = [
   {
     id: "sacred-reframing",
     title: "Sacred Reframing",
+    neutralTitle: "Holding Two Truths",
     purpose:
       "Hold two truths at once: what happened mattered, and what else may also be true.",
     duration: "About 3 minutes",
@@ -113,6 +116,7 @@ export const PRACTICES: Practice[] = [
       {
         heading: "Second truth",
         body: "Ask: What else may also be true — about me, about the people around me, about God, about what is still possible?",
+        neutralBody: "Ask: What else may also be true — about me, about the people around me, about what is still possible?",
       },
       {
         body: "You are not being asked to replace the first with the second. Both may live together.",
@@ -182,3 +186,15 @@ export const PRACTICES: Practice[] = [
 ];
 
 export const getPractice = (id: string) => PRACTICES.find((p) => p.id === id);
+
+/** Keep the same exercise, cautions and links before opt-in, including during SSR. */
+export function presentPractice(practice: Practice, includeSpiritual = false): Practice {
+  if (includeSpiritual) return practice;
+  return {
+    ...practice,
+    title: practice.neutralTitle ?? practice.title,
+    steps: practice.steps.map((step) =>
+      step.neutralBody ? { ...step, body: step.neutralBody } : step,
+    ),
+  };
+}

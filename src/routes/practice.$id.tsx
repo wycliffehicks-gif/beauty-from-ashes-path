@@ -60,20 +60,6 @@ function PracticePage() {
               <p className="bfa-copy text-foreground">{practice.purpose}</p>
             </header>
 
-            <ol className="space-y-3">
-              {practice.steps.map((step, index) => (
-                <li
-                  key={`${practice.id}-step-${index}`}
-                  className="rounded-lg border border-border bg-secondary/40 p-3"
-                >
-                  {step.heading && (
-                    <p className="bfa-h3 font-serif text-foreground">{step.heading}</p>
-                  )}
-                  <p className="bfa-copy mt-1 text-foreground">{step.body}</p>
-                </li>
-              ))}
-            </ol>
-
             {practice.cautions && practice.cautions.length > 0 && (
               <section className="space-y-2">
                 <h2 className="bfa-h2 font-serif">Before you begin</h2>
@@ -90,8 +76,25 @@ function PracticePage() {
               </section>
             )}
 
+            <ol className="space-y-3">
+              {practice.steps.map((step, index) => (
+                <li
+                  key={`${practice.id}-step-${index}`}
+                  className="rounded-lg border border-border bg-secondary/40 p-3"
+                >
+                  {step.heading && (
+                    <p className="bfa-h3 font-serif text-foreground">{step.heading}</p>
+                  )}
+                  <p className="bfa-copy mt-1 text-foreground">{step.body}</p>
+                </li>
+              ))}
+            </ol>
+
             <p className="bfa-copy-support text-muted-foreground">
-              If this practice makes you feel worse, stop. You do not have to finish it.
+              If this practice makes you feel worse, stop. You do not have to finish it.{" "}
+              <Link to="/support" className="inline-link text-primary underline underline-offset-4">
+                Support &amp; Safety
+              </Link>
             </p>
           </section>
         </main>

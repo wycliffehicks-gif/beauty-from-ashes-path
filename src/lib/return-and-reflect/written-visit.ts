@@ -24,10 +24,13 @@ export function writtenVisit({ feeling, preference, showSpiritual }: CheckIn) {
 
   const practices = getFirstJourneyDay(9)?.practise.route?.reflectionByOption;
   const expression = feeling === "Grieving" ? practices?.lament : practices?.unsent;
+  // Keep the original limit on what to bring to mind alongside the invitation.
+  const limit = expression?.steps[1];
+  const invitation = expression?.steps[3];
   const questions = {
-    Understanding: naming.questions.find((q) => q.id === "shows")?.prompt,
+    Understanding: getFirstJourneyDay(10)?.questions.find((q) => q.id === "unfinished")?.prompt,
     Steadiness: compassion.questions.find((q) => q.id === "need")?.prompt,
-    "Room for a feeling": expression?.steps[3],
+    "Room for a feeling": limit && invitation ? `${limit}\n${invitation}` : undefined,
     "A next step": naming.step.prompt,
   };
   const prompt = preference ? questions[preference] : beginning.practise.reflection.steps[2];

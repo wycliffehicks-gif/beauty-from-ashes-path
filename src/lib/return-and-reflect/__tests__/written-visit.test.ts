@@ -29,6 +29,7 @@ describe("written check-ins for the invited pilot", () => {
   it("leaves room for grief without asking the reader to find a hopeful ending", () => {
     const result = writtenVisit({ feeling: "Grieving", preference: "Room for a feeling", showSpiritual: true })!;
     expect(result.opening).toContain("many kinds of loss");
+    expect(result.prompt).toMatch(/^Stay with one manageable edge .*Do not enter.*\n.*I am grieving/);
     expect(result.prompt).toContain("I am grieving");
     expect(result.ending).toContain("Do not search for a lesson");
     expect(result.practice?.id).toBe("lament");

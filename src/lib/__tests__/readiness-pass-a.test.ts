@@ -4,8 +4,15 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-// This suite inspects route content without mounting React. The page focus
-// hook's router/effect lifecycle is exercised in page-focus-lifecycle.test.ts.
+import { createElement, type ComponentType, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+// Render the directory with real preference defaults before hydration. The built
+// browser exercises navigation, focus, settings changes and direct URLs.
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  Link: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock("@/lib/use-page-focus", () => ({ usePageFocus: () => ({ current: null }) }));
 
 import { sanitizePrefs, PREF_DEFAULTS } from "@/lib/prefs";
@@ -314,10 +321,13 @@ describe("unfinished legacy surfaces redirect instead of holding content", () =>
 
   it("exposes /practices as a real, bounded listing page", async () => {
     const { Route } = (await import("@/routes/_shell.practices")) as {
-      Route: { options: { beforeLoad?: () => void; component?: () => unknown } };
+      Route: { options: { beforeLoad?: () => void; component?: ComponentType } };
     };
     expect(Route.options.beforeLoad).toBeUndefined();
     expect(Route.options.component).toBeDefined();
-    expect(Route.options.component?.()).not.toBeNull();
+    const html = renderToStaticMarkup(createElement(Route.options.component!));
+    expect(html).toContain("Holding Two Truths");
+    expect(html).not.toContain("Sacred Reframing");
+    expect(html).toContain("Start Where You Are");
   });
 });

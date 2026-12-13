@@ -113,7 +113,7 @@ export function WrittenCheckIn({ showSpiritual, children }: { showSpiritual: boo
             <p className="eyebrow">{feeling}</p>
             <p className="bfa-copy">{visit.opening}</p>
           </div>
-          <p className="bfa-copy" id="visit-prompt">{visit.prompt}</p>
+          <p className="bfa-copy whitespace-pre-line" id="visit-prompt">{visit.prompt}</p>
           <p id="visit-privacy" className="bfa-copy-support text-muted-foreground">
             Answering is optional. Anything you type disappears when you move on, change choices or leave.
             The app won’t send it, save it or use it for the closing.

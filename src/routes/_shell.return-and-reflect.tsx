@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { WrittenCheckIn } from "@/components/return-and-reflect/WrittenCheckIn";
 import { getFirstJourneyDay } from "@/content/first-journey";
 import { JOURNEY_DAYS, JOURNEY_FINAL_DAY } from "@/content/journey";
 import { getPractice } from "@/content/practices";
@@ -42,7 +43,9 @@ function ReturnPage() {
       {!ready ? (
         <p role="status" className="bfa-copy-support text-muted-foreground">Checking your journey…</p>
       ) : allowed ? (
-        <ReturnVisit progress={progress} showSpiritual={prefs.showSpiritual} />
+        <WrittenCheckIn key={String(prefs.showSpiritual)} showSpiritual={prefs.showSpiritual}>
+          <ReturnVisit progress={progress} showSpiritual={prefs.showSpiritual} />
+        </WrittenCheckIn>
       ) : (
         <p data-testid="return-ineligible" className="bfa-copy">
           This visit opens after you finish all ten days of the invited pilot on this device.

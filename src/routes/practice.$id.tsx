@@ -1,11 +1,12 @@
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
 
-import { getPractice } from "@/content/practices";
+import { getPractice, presentPractice } from "@/content/practices";
+import { usePrefs } from "@/lib/prefs";
 import { usePageFocus } from "@/lib/use-page-focus";
 
 /**
  * A single practice from the standalone registry (src/content/practices.ts).
- * Content is rendered exactly as authored — no free text, storage or AI.
+ * Follow the current preference without writing anything back to the journey.
  * An unrecognized slug keeps the existing safe fallback: Your Journey.
  */
 export const Route = createFileRoute("/practice/$id")({
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/practice/$id")({
   head: ({ params }) => {
     const practice = getPractice(params.id);
     const title = practice
-      ? `${practice.title} — Beauty from Ashes`
+      ? `${presentPractice(practice).title} — Beauty from Ashes`
       : "Practice — Beauty from Ashes";
     const description = practice?.purpose ?? "A short, repeatable practice.";
     return {
@@ -36,8 +37,10 @@ export const Route = createFileRoute("/practice/$id")({
 function PracticePage() {
   const { id } = Route.useParams();
   const contentRef = usePageFocus({ screenKey: `practice:${id}` });
-  const practice = getPractice(id);
-  if (!practice) return null;
+  const [prefs, , ready] = usePrefs();
+  const source = getPractice(id);
+  if (!source) return null;
+  const practice = presentPractice(source, ready && prefs.showSpiritual);
 
   return (
     <div className="journey-page">

@@ -29,6 +29,7 @@ export type Database = {
           thread_revision: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           charged_units?: number | null
           created_at?: string
@@ -74,6 +75,7 @@ export type Database = {
           remaining_units: number
           reservation_units: number
         }
+        ComputedFields: never
         Insert: {
           mode: string
           owner_id: string
@@ -95,6 +97,7 @@ export type Database = {
           expires_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           admitted?: boolean
           created_at?: string
@@ -120,6 +123,7 @@ export type Database = {
           saved_revision: number | null
           saved_snapshot: Json | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deleted_at?: string | null
@@ -192,7 +196,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      bfa_p3b_is_staging: { Args: never; Returns: boolean }
+      bfa_p3b_is_staging: { Args: Record<PropertyKey, never>; Returns: boolean }
       bfa_p3b_reserve: {
         Args: {
           p_fingerprint: string
@@ -370,6 +374,54 @@ export type Database = {
           p_session: string
           p_thread: string
           p_tier: string
+        }
+        Returns: boolean
+      }
+      bfa_rr_delete: {
+        Args: {
+          p_owner: string
+          p_record: string
+          p_session: string
+          p_token_expires_at: string
+        }
+        Returns: boolean
+      }
+      bfa_rr_get: {
+        Args: {
+          p_owner: string
+          p_record: string
+          p_session: string
+          p_token_expires_at: string
+        }
+        Returns: string
+      }
+      bfa_rr_list: {
+        Args: { p_owner: string; p_session: string; p_token_expires_at: string }
+        Returns: {
+          record_id: string
+          saved_at: string
+        }[]
+      }
+      bfa_rr_owner_key: {
+        Args: { p_owner: string; p_session: string; p_token_expires_at: string }
+        Returns: string
+      }
+      bfa_rr_sample_status: {
+        Args: {
+          p_owner: string
+          p_record: string
+          p_session: string
+          p_token_expires_at: string
+        }
+        Returns: string
+      }
+      bfa_rr_save: {
+        Args: {
+          p_envelope: string
+          p_owner: string
+          p_record: string
+          p_session: string
+          p_token_expires_at: string
         }
         Returns: boolean
       }

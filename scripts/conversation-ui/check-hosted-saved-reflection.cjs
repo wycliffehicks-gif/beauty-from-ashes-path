@@ -108,9 +108,17 @@ async function openRehearsal(origin = preview) {
 
 const button = (name) => page.getByRole("button", { name, exact: true });
 const operations = () => page.evaluate(() => window.savedWalkthroughFixture.operations);
-async function signIn(owner) {
+const authActions = () => page.evaluate(() => window.savedWalkthroughFixture.authActions);
+async function requestEmail(owner) {
   await page.getByTestId("private-staging-email").fill(owner + "@example.invalid");
   await page.getByTestId("private-staging-submit").click();
+  await expect(page.getByTestId("private-staging-check-link")).toBeVisible();
+  assert.match(await page.locator("body").innerText(), /\bLog In\b/);
+  assert.equal(await page.getByTestId("private-staging-code").isVisible(), false);
+}
+async function signIn(owner) {
+  await requestEmail(owner);
+  await page.getByTestId("private-staging-code-option").click();
   await page.getByTestId("private-staging-code").fill("123456");
   await page.getByTestId("private-staging-verify").click();
   await expect(button("Check saved sample")).toBeVisible();
@@ -136,9 +144,42 @@ test("off-preview origin presents no tester sign-in or saved-sample controls", a
   assert.deepEqual(await operations(), []);
 });
 
+test("the email link opens the saved sample flow, including a delayed sign-in notification", async () => {
+  await openRehearsal();
+  await requestEmail("riley");
+  await expect(button("Check saved sample")).toHaveCount(0);
+  assert.deepEqual(await operations(), []);
+  await page.evaluate(() => window.savedWalkthroughFixture.completeEmailLink(true));
+  await expect(button("Check saved sample")).toBeVisible();
+  assert.deepEqual(await authActions(), ["request"]);
+  await saveSample();
+  await page.getByTestId("private-staging-sign-out").click();
+
+  await requestEmail("riley");
+  const check = page.getByTestId("private-staging-check-link");
+  await check.click();
+  await expect(check).toBeVisible();
+  await expect(button("Check saved sample")).toHaveCount(0);
+  await expect(page.getByText(reading, { exact: true })).toHaveCount(0);
+  assert.deepEqual(await operations(), ["list", "save"]);
+  assert.deepEqual(await authActions(), ["request", "request"]);
+
+  // The SDK now has a session but has not notified the original tab.
+  await page.evaluate(() => window.savedWalkthroughFixture.completeEmailLink(false));
+  await check.click();
+  await expect(button("Check saved sample")).toBeVisible();
+  await button("Check saved sample").click();
+  await button("Reopen saved sample").click();
+  await expect(page.getByText(reading, { exact: true })).toBeVisible();
+  await expect(page.getByText(closing, { exact: true })).toBeVisible();
+  assert.deepEqual(await operations(), ["list", "save", "list", "open"]);
+  assert.deepEqual(await authActions(), ["request", "request"]);
+});
+
 test("owner can save, sign out, sign back in, reopen, keep, then delete the sample", async () => {
   await openRehearsal();
   await signIn("riley");
+  assert.deepEqual(await authActions(), ["request", "code"]);
   assert.deepEqual(await operations(), []);
   await saveSample();
   await page.getByTestId("private-staging-sign-out").click();

@@ -599,6 +599,87 @@ async function checkIncompleteReturn(page) {
   await page.getByTestId(rowId(1)).waitFor();
 }
 
+async function checkOptionalFeedback(context) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  try {
+    // Keep the OS clipboard untouched and record only explicit copy actions.
+    await page.addInitScript(() => {
+      window.feedbackCopies = [];
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+        async writeText(value) {
+          if (window.denyCopy) throw new Error("Clipboard unavailable");
+          window.feedbackCopies.push(value);
+        },
+      } });
+    });
+    const link = page.getByRole("link", { name: "Share pilot feedback (optional)" });
+    await page.goto(origin);
+    await link.waitFor();
+    await returnLink(page).click();
+    await link.press("Enter");
+    await page.waitForURL(origin + "/pilot-feedback");
+    const card = page.getByTestId("pilot-feedback-card");
+    const button = (name) => card.getByRole("button", { name, exact: true });
+    const answer = (name) => card.getByRole("radio", { name, exact: true });
+    const preview = button("Preview feedback");
+    const mail = page.locator('a[href^="mailto:"]');
+    await card.waitFor();
+    await page.waitForLoadState("networkidle");
+    const storage = () => page.evaluate(() => [{ ...localStorage }, { ...sessionStorage }]);
+    const before = await storage();
+    const calls = [];
+    page.on("request", (request) => {
+      if (["fetch", "xhr"].includes(request.resourceType())) calls.push(request.method());
+    });
+    assert.ok(await preview.isDisabled());
+    const emailLink = await mail.getAttribute("href");
+    assert.equal(await button("Copy feedback").count(), 0);
+    for (const name of ["Return and Reflect", "In part", "About right", "I felt pressured", "Clearer instructions"]) {
+      await answer(name).check();
+    }
+    await preview.press("Enter");
+    await card.locator("h2:focus").waitFor();
+    const body = await page.getByTestId("pilot-feedback-body").innerText();
+    // Inspect the fixed subject-only link. Never activate it from this test.
+    const url = new URL(await mail.getAttribute("href"));
+    assert.equal(url.protocol, "mailto:");
+    assert.equal(await mail.getAttribute("href"), emailLink);
+    assert.deepEqual([...url.searchParams.entries()], [["subject", "Beauty from Ashes Pilot Feedback"]]);
+    assert.match(body, /I felt pressured/);
+    assert.ok(!body.includes(note));
+    assert.deepEqual(await page.evaluate(() => window.feedbackCopies), []);
+    await button("Copy feedback").press("Enter");
+    await card.getByText(/Copied\. You can paste/).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.feedbackCopies), [body]);
+    await page.evaluate(() => { window.denyCopy = true; });
+    await button("Copy feedback").click();
+    await card.getByText(/select and copy the feedback/).waitFor();
+    await button("Edit choices").press("Enter");
+    assert.equal(await button("Copy feedback").count(), 0);
+    assert.ok(await answer("In part").isChecked());
+    await card.getByRole("group", { name: /free to pause/ }).getByRole("radio", { name: "Skip" }).check();
+    await preview.click();
+    assert.doesNotMatch(await page.getByTestId("pilot-feedback-body").innerText(), /pressured|free to pause/);
+    await button("Edit choices").click();
+    await button("Clear choices").click();
+    assert.ok(await preview.isDisabled());
+    assert.equal(await card.locator("input:checked").count(), 0);
+    await answer("About right").check();
+    await preview.click();
+    assert.deepEqual(await storage(), before);
+    assert.deepEqual(calls, [], "feedback choices and review stay in this tab");
+    await page.reload({ waitUntil: "networkidle" });
+    assert.ok(await preview.isDisabled());
+    assert.equal(await card.locator("input:checked").count(), 0);
+    assert.equal(await mail.getAttribute("href"), emailLink);
+    assert.equal(await button("Copy feedback").count(), 0);
+    console.log("Passed optional feedback review, skip, edit, clear and reload without sending");
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkPilotReturn(page, readings) {
   await page.getByRole("link", { name: "Return to Your Journey", exact: true }).click();
   await returnLink(page).click();
@@ -646,6 +727,7 @@ async function checkPilotReturn(page, readings) {
 
   await checkWrittenVisit(page);
   await checkNarrowVisit(page.context());
+  await checkOptionalFeedback(page.context());
   await openWrittenVisit(page, "Stuck", "A next step");
   await privateNote(page).fill(note);
   // The browser dispatches real storage events to the open return view when another tab changes access.

@@ -89,11 +89,13 @@ async function sendReviewed() {
   await page.getByRole("button", { name: "Prepare fictional message" }).click();
   const send = page.getByRole("button", { name: "Send reviewed message" });
   await expect(send).toBeVisible();
+  await send.focus();
   await send.evaluate((button) => {
     button.click();
     button.click();
   });
   await page.waitForFunction(() => window.privateTextFixture.hasPending());
+  await expect(page.getByLabel("Fictional message", { exact: true })).toBeFocused();
   const { reviews, operations } = await page.evaluate(() => ({
     reviews: window.privateTextFixture.reviews,
     operations: window.privateTextFixture.operations,
@@ -130,10 +132,38 @@ test("one reviewed message renders both turns in the signed-in thread after a do
   await expect(turns()).toHaveCount(0);
   await page.evaluate((answer) => window.privateTextFixture.finish(answer), reply);
   await expect(turns().locator("p")).toHaveText([message, reply]);
-  await expect(turns().locator("span")).toHaveText(["user", "assistant"]);
+  await expect(turns().locator("span")).toHaveText(["You", "Beauty from Ashes"]);
   await expect(page.getByLabel("Fictional message", { exact: true })).toHaveValue("");
   await expect(page.getByRole("button", { name: "Send reviewed message" })).toHaveCount(0);
   await assertOneSend();
+});
+
+test("the review identifies the recipient, keeps the draft editable and retires an old send", async () => {
+  await open(true);
+  await page.getByRole("button", { name: "New conversation" }).click();
+  const draft = page.getByLabel("Fictional message", { exact: true });
+  const prepare = page.getByRole("button", { name: "Prepare fictional message" });
+  const send = page.getByRole("button", { name: "Send reviewed message" });
+  await expect(draft).toHaveAccessibleDescription(/invented examples.*separate step.*OpenAI/);
+  await expect(page.getByRole("link", { name: "Support & Safety" })).toHaveAttribute("href", "/support");
+  await draft.fill(message);
+  await prepare.click();
+  await expect(page.getByRole("heading", { name: "Check your message before sending" })).toBeFocused();
+  await expect(page.getByTestId("reviewed-text")).toHaveText(message);
+  await expect(page.getByText(/Christian content is off.*OpenAI/)).toBeVisible();
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue(message);
+  await expect(send).toHaveCount(0);
+  await prepare.click();
+  await expect(send).toBeVisible();
+  await draft.fill(message + " A different draft.");
+  await expect(send).toHaveCount(0);
+  await expect(page.getByTestId("reviewed-text")).toHaveCount(0);
+  const { operations, reviews } = await page.evaluate(() => window.privateTextFixture);
+  assert.deepEqual(operations.map((op) => op.action), ["create"]);
+  assert.equal(reviews.length, 2);
+  assert.notEqual(reviews[0].requestId, reviews[1].requestId);
 });
 
 test("an ambiguous send retains the draft and gives no reply or automatic retry", async () => {

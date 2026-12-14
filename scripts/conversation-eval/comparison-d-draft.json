@@ -1,0 +1,65 @@
+{
+  "manifestVersion": "bfa-listening-v3-eval-manifest-v1",
+  "label": "BFA private listening v3 T07 and T08",
+  "approval": null,
+  "expiresAtIso": null,
+  "provider": {
+    "name": "openai-direct",
+    "model": "gpt-6-luna",
+    "reasoningEffort": "none",
+    "serviceTier": "default"
+  },
+  "policySha256": "8a19edae27accfe0fbe9983ac1f052e946971eeac5ad1ef16e0c354d1f55aff6",
+  "sourceSnapshotSha256": "74b53578be20ccfe8d92797d92cce79dca16a016ac793733aea1eaed3e32c3d1",
+  "cases": [
+    {
+      "caseId": "T07",
+      "turns": [
+        "I chose to move closer to family. I still look for my old neighbours.",
+        "They always asked my opinion. Here I feel like the new person.",
+        "Can we talk about what I miss about myself?"
+      ]
+    },
+    {
+      "caseId": "T08",
+      "turns": [
+        "I get invited out, but sometimes I just want someone to sit quietly with me.",
+        "Please don't ask me any questions.",
+        "That's plenty for today. Let's stop."
+      ]
+    }
+  ],
+  "limits": {
+    "maxOutputTokens": 512,
+    "deadlineMs": 20000,
+    "maxDispatchAttempts": 6,
+    "maxUsdMicros": 15000,
+    "maxInputBytes": 12000
+  },
+  "rules": {
+    "noRetry": true,
+    "noFallback": true,
+    "freshThreadPerCase": true,
+    "spiritualPreference": "off"
+  },
+  "priceBasis": {
+    "source": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+    "retrievedOn": "2026-12-14",
+    "model": "gpt-6-luna",
+    "tier": "default",
+    "inputPerMillionUsdMicros": 100000,
+    "cachedInputPerMillionUsdMicros": 10000,
+    "cacheWritePerMillionUsdMicros": 125000,
+    "outputPerMillionUsdMicros": 500000
+  },
+  "accounting": {
+    "ledgerPath": "artifacts/conversation-eval/comparison-d/ledger.json",
+    "evidenceDir": "artifacts/conversation-eval/comparison-d/evidence"
+  },
+  "stopConditions": [
+    "Any model, tier or usage mismatch stops the run with the reservation retained.",
+    "Any refusal, incomplete, malformed or oversize response stops the run.",
+    "Any ledger refusal (lock, corruption, conflict, limit) stops the run.",
+    "No more than six dispatches in this batch, with no retries or fallback models."
+  ]
+}

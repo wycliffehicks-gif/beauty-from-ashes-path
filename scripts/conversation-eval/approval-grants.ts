@@ -21,6 +21,7 @@ import type { SupportedEvalManifest } from "./manifest";
 import { GPT6_LUNA_STANDARD_PRICE_BASIS } from "./pricing";
 import { DEPTH_MANIFEST_VERSION, DEPTH_PRICE_BASIS } from "./depth-catalog";
 import { THEME_MANIFEST_VERSION, THEME_PRICE_BASIS } from "./theme-catalog";
+import { COMPARISON_MANIFEST_VERSION } from "./comparison-catalog";
 
 export const APPROVAL_GRANTS_VERSION = "bfa-approval-grants-v1";
 export const DEFAULT_GRANTS_PATH = "scripts/conversation-eval/approval-grants.json";
@@ -116,7 +117,8 @@ export function admitLiveGrant(
   if (!checked.success) return { ok: false, code: "grant-scope-mismatch", detail: "invalid grant" };
   const grant = checked.data;
   const s = grant.scope;
-  const priceDigest = manifest.manifestVersion === THEME_MANIFEST_VERSION
+  const priceDigest = (manifest.manifestVersion === THEME_MANIFEST_VERSION ||
+    manifest.manifestVersion === COMPARISON_MANIFEST_VERSION)
     ? THEME_PRICE_BASIS_SHA256
     : manifest.manifestVersion === DEPTH_MANIFEST_VERSION ? DEPTH_PRICE_BASIS_SHA256 : PRICE_BASIS_SHA256;
   if (

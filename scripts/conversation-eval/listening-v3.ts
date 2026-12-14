@@ -1,4 +1,4 @@
-// Proposed instructions for isolated, offline comparison only. The existing
+// Proposed instructions for isolated, separately authorized evaluation. The existing
 // v2 owner screen, sealed history and authorized evaluation remain unchanged.
 // This module cannot activate a model, issue a grant or reuse v2 evidence.
 import { CONVERSATION_POLICY_BLOCK } from "../../src/lib/ai/conversation/policy";

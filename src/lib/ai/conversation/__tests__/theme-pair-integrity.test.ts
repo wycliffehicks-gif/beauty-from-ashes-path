@@ -56,3 +56,47 @@ it.each(refused)("rejects %s without emitting usable output", (_name, first, sec
   expect(run.stdout).toBe("");
   expect(run.stderr).toContain("Stop before activation");
 });
+
+it("binds all four v3 batches before returning any digest and refuses mixed runs", () => {
+  const work = mkdtempSync(join(tmpdir(), "four-batches-"));
+  try {
+    const letters = ["A", "B", "C", "D"];
+    const names = letters.map(l => l + ".json");
+    const original = letters.map(l => {
+      const path = join(dir, "comparison-" + l.toLowerCase() + "-draft.json");
+      const manifest = JSON.parse(readFileSync(path, "utf8"));
+      manifest.approval = JSON.parse(fixture("A")).approval;
+      manifest.approval.reference = "simulation-" + l;
+      manifest.expiresAtIso = "2025-01-01T02:00:00Z";
+      return JSON.stringify(manifest, null, 2) + "\n";
+    });
+    const combined = (files: string[]) => hash(files.map(hash).join(""));
+    const verifyAll = (files: string[], anchor = combined(files)) => {
+      files.forEach((bytes, i) => writeFileSync(join(work, names[i]), bytes));
+      return spawnSync(process.execPath, [
+        resolve(dir, "verify-theme-pair.mjs"), ...names.slice(0, files.length), anchor,
+      ], { cwd: work, encoding: "utf8", env: {}, timeout: 5000 });
+    };
+    const ok = verifyAll(original, combined(original).match(/.{8}/g)!.join(" "));
+    expect(ok.status).toBe(0);
+    const verified = JSON.parse(ok.stdout);
+    for (const [i, letter] of letters.entries()) {
+      expect(verified[letter]).toEqual({
+        reference: "simulation-" + letter, manifestSha256: hash(original[i]),
+        priceBasisSha256: hash(JSON.stringify(draft("A").priceBasis)),
+      });
+    }
+    const [first, second, third, last] = original;
+    for (const bad of [
+      verifyAll([first, second]),
+      verifyAll([first, second, last, third]),
+      verifyAll([a, b, third, last]),
+      verifyAll([first, second, third, last.replace("simulation-D", "another-D")]),
+      verifyAll([first, second, third, last.replace("comparison-d/", "comparison-c/")]),
+      verifyAll([first, second, third, last + " "], combined(original)),
+    ]) {
+      expect(bad.status).toBe(1);
+      expect(bad.stdout).toBe("");
+    }
+  } finally { rmSync(work, { recursive: true, force: true }); }
+});

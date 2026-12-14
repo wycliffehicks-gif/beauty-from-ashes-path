@@ -7,11 +7,16 @@ import {
   renameSync, statSync, writeSync,
 } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { ConversationService, type TurnOutcome } from "../../src/lib/ai/conversation/service/service";
+import {
+  COMPARISON_POLICY_SHA256, ConversationService, EVALUATION_FIXTURE_OWNER_ID, type TurnOutcome,
+} from "../../src/lib/ai/conversation/service/service";
+import { COMPARISON_TYPED_VERSION } from "../../src/lib/ai/conversation/service/typed-history";
 import { CONVERSATION_POLICY_BLOCK_SHA256 } from "../../src/lib/ai/conversation/policy";
 import { DEPTH_POLICY_BLOCK, DEPTH_POLICY_SHA256 } from "../../src/lib/ai/conversation/service/depth-policy";
 import { PRIVATE_LISTENING } from "../../src/lib/ai/conversation/service/private-listening";
 import { THEME_MANIFEST_VERSION } from "./theme-catalog";
+import { COMPARISON_MANIFEST_VERSION } from "./comparison-catalog";
+import { LISTENING_V3 } from "./listening-v3";
 import { DEPTH_MANIFEST_VERSION } from "./depth-catalog";
 import { buildTeachingSourceRecords } from "../../src/lib/ai/conversation/content/index";
 import { createSourceRegistry } from "../../src/lib/ai/conversation/sources";
@@ -141,13 +146,18 @@ export async function runConversationEvaluation(
     ? raw.manifestVersion : null;
   const depth = version === DEPTH_MANIFEST_VERSION;
   const themes = version === THEME_MANIFEST_VERSION;
+  const comparison = version === COMPARISON_MANIFEST_VERSION;
   if ((depth && sha256(DEPTH_POLICY_BLOCK) !== DEPTH_POLICY_SHA256) ||
+      (comparison && (LISTENING_V3.policyIdentity !== COMPARISON_TYPED_VERSION ||
+        LISTENING_V3.policySha256 !== COMPARISON_POLICY_SHA256 ||
+        sha256(LISTENING_V3.policyBody) !== COMPARISON_POLICY_SHA256)) ||
       (themes && sha256(PRIVATE_LISTENING.policyBody) !== PRIVATE_LISTENING.policySha256)) {
     throw new EvalAdmissionRefused("policy-hash-mismatch", "private listening instructions changed");
   }
   const context = {
     nowIso: nowIso(),
-    expectedPolicySha256: themes ? PRIVATE_LISTENING.policySha256 : depth ? DEPTH_POLICY_SHA256 : CONVERSATION_POLICY_BLOCK_SHA256,
+    expectedPolicySha256: comparison ? COMPARISON_POLICY_SHA256
+      : themes ? PRIVATE_LISTENING.policySha256 : depth ? DEPTH_POLICY_SHA256 : CONVERSATION_POLICY_BLOCK_SHA256,
     expectedSourceSnapshotSha256: await computeSourceSnapshotSha256(),
   };
   const outDir = resolve(options.outDir);
@@ -299,10 +309,11 @@ export async function runConversationEvaluation(
         }) as typeof fetch,
       });
       const service = new ConversationService({
-        verifiedOwnerId: "conversation-eval-fixture-owner",
+        verifiedOwnerId: EVALUATION_FIXTURE_OWNER_ID,
         provider,
         freeTyping: manifest.manifestVersion === DEPTH_MANIFEST_VERSION,
         privateTyped: manifest.manifestVersion === THEME_MANIFEST_VERSION,
+        ...(manifest.manifestVersion === COMPARISON_MANIFEST_VERSION && { comparisonV3: LISTENING_V3 }),
       });
       await service.ready();
       const storeId = `eval-${evalCase.caseId.toLowerCase()}`;

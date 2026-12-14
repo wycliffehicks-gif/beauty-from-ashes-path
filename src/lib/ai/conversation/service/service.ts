@@ -46,9 +46,13 @@ import { sha256HexSync } from "./sha256-sync";
 import { resolveFixtureCase, type FixtureCase } from "./semantic-fixtures";
 import { DEPTH_POLICY_BLOCK, DEPTH_POLICY_IDENTITY, DEPTH_POLICY_SHA256 } from "./depth-policy";
 import { PRIVATE_LISTENING, explicitTypedLimits } from "./private-listening";
-import { canContinueTypedHistory, PRIVATE_TYPED_VERSION } from "./typed-history";
+import { canContinueTypedHistory, COMPARISON_TYPED_VERSION, PRIVATE_TYPED_VERSION } from "./typed-history";
 
 export const PREVIEW_FIXTURE_OWNER_ID = "developer-preview-fixture-owner";
+export const EVALUATION_FIXTURE_OWNER_ID = "conversation-eval-fixture-owner";
+// The evaluator owns the text. This independent pin prevents caller-selected
+// instructions and keeps the comparison text out of the application bundle.
+export const COMPARISON_POLICY_SHA256 = "8a19edae27accfe0fbe9983ac1f052e946971eeac5ad1ef16e0c354d1f55aff6";
 export const DEFAULT_MAX_HISTORY_EVENTS = 60;
 export const DEFAULT_MAX_HISTORY_CHARS = 24_000;
 
@@ -162,6 +166,8 @@ export type TurnStage =
 export interface ConversationServiceOptions {
   /** Set only when constructing the private owner review or its matching send. */
   readonly privateTyped?: boolean;
+  /** Isolated, fictional evaluator only. Cannot save, restore or share. */
+  readonly comparisonV3?: Pick<ConversationProviderRequest, "policyIdentity" | "policySha256" | "policyBody">;
   /** Construction only. Isolated text rehearsal and approved evaluation, never a client grant. */
   readonly freeTyping?: boolean;
   /** Server adapter only: derived from revalidated auth, never client owner input. */
@@ -245,6 +251,9 @@ export class ConversationService {
   private readonly provider: ConversationProvider;
   private readonly freeTyping: boolean;
   private readonly privateTyped: boolean;
+  private readonly comparisonV3?: ConversationServiceOptions["comparisonV3"];
+  private readonly typedVersion: typeof COMPARISON_TYPED_VERSION | typeof PRIVATE_TYPED_VERSION;
+  private readonly ephemeral: boolean;
   private readonly allowTestSources: boolean;
   private readonly passageSourceKeys: readonly string[];
   private readonly maxHistoryEvents: number;
@@ -260,13 +269,26 @@ export class ConversationService {
 
   constructor(options: ConversationServiceOptions = {}) {
     this.freeTyping = options.freeTyping === true;
-    this.privateTyped = options.privateTyped === true;
-    if (this.privateTyped && (this.freeTyping || !options.verifiedOwnerId ||
-      options.verifiedOwnerId === PREVIEW_FIXTURE_OWNER_ID)) throw new Error("Unavailable");
+    this.ownerId = options.verifiedOwnerId ?? PREVIEW_FIXTURE_OWNER_ID;
+    const candidate = options.comparisonV3;
+    if (candidate !== undefined) {
+      if (!candidate || options.privateTyped || this.freeTyping || this.ownerId !== EVALUATION_FIXTURE_OWNER_ID ||
+        options.registryRecords) throw new Error("Unavailable");
+      const { policyIdentity, policySha256, policyBody } = candidate;
+      if (policyIdentity !== COMPARISON_TYPED_VERSION || policySha256 !== COMPARISON_POLICY_SHA256 ||
+        typeof policyBody !== "string" || sha256HexSync(policyBody) !== COMPARISON_POLICY_SHA256) {
+        throw new Error("Unavailable");
+      }
+      this.comparisonV3 = Object.freeze({ policyIdentity, policySha256, policyBody });
+    }
+    this.typedVersion = this.comparisonV3 ? COMPARISON_TYPED_VERSION : PRIVATE_TYPED_VERSION;
+    this.ephemeral = this.freeTyping || !!this.comparisonV3;
+    this.privateTyped = options.privateTyped === true || !!this.comparisonV3;
+    if (this.privateTyped && (this.freeTyping || !this.ownerId ||
+      this.ownerId === PREVIEW_FIXTURE_OWNER_ID)) throw new Error("Unavailable");
     if ((this.freeTyping || this.privateTyped) && (!options.provider || options.allowTestSources || options.passageSourceKeys)) {
       throw new Error("Unavailable");
     }
-    this.ownerId = options.verifiedOwnerId ?? PREVIEW_FIXTURE_OWNER_ID;
     this.provider = options.provider ?? createMockProvider({ delayMs: 350 });
     this.allowTestSources = options.allowTestSources === true;
     this.passageSourceKeys = options.passageSourceKeys ?? [];
@@ -288,7 +310,7 @@ export class ConversationService {
 
   /** Detached authority for server sealing; tickets/controllers/voice are never restored. */
   exportAuthority(storeId: string) {
-    if (this.freeTyping) throw new Error("Unavailable");
+    if (this.ephemeral) throw new Error("Unavailable");
     const record = this.threads.get(storeId);
     if (!record) throw new Error("Unavailable");
     const { controllers: _controllers, grantByTurn, ...plain } = record;
@@ -298,7 +320,7 @@ export class ConversationService {
 
   /** Only a server-authenticated sealed snapshot may reach this internal hook. */
   restoreAuthority(state: ReturnType<ConversationService["exportAuthority"]>, storeId: string): void {
-    if (this.freeTyping) throw new Error("Unavailable");
+    if (this.ephemeral) throw new Error("Unavailable");
     if (state.version !== 1 || state.record.ownerId !== this.ownerId || state.record.storeId !== storeId ||
       state.record.threadId !== `bfa-thread-${storeId}`) throw new Error("Unavailable");
     const events = new Map(state.record.events.map(e => [e.eventId, e]));
@@ -333,7 +355,7 @@ export class ConversationService {
   // --- thread lifecycle -------------------------------------------------------
 
   ensureThread(storeId: string, preferenceOn: boolean): void {
-    if (this.freeTyping && preferenceOn !== false) throw new Error("Unavailable");
+    if (this.ephemeral && preferenceOn !== false) throw new Error("Unavailable");
     if (this.threads.has(storeId)) return;
     this.threads.set(storeId, {
       storeId,
@@ -386,7 +408,7 @@ export class ConversationService {
   }
 
   setPreference(storeId: string, on: boolean): void {
-    if (this.freeTyping) throw new Error("Unavailable");
+    if (this.ephemeral) throw new Error("Unavailable");
     const record = this.threads.get(storeId);
     if (!record) return;
     this.cancelThread(storeId, "preference-change");
@@ -413,7 +435,7 @@ export class ConversationService {
   }
 
   saveThread(storeId: string): void {
-    if (this.freeTyping) throw new Error("Unavailable");
+    if (this.ephemeral) throw new Error("Unavailable");
     const record = this.threads.get(storeId);
     if (!record) return;
     record.saved = {
@@ -513,12 +535,12 @@ export class ConversationService {
       (record.events.length > 0 && record.events.at(-1)?.role !== "assistant"))) {
       throw new Error("Unavailable");
     }
-    if (!canContinueTypedHistory(record.events, this.privateTyped)) throw new Error("Unavailable");
+    if (!canContinueTypedHistory(record.events, this.privateTyped, this.typedVersion)) throw new Error("Unavailable");
     if (this.privateTyped && (voiceOrigin !== null || !text.trim() || record.historyGap ||
       record.derived.length || record.grantByTurn.size)) throw new Error("Unavailable");
     const turnId = `bfa-turn-e${this.epoch}-${this.nextId("t")}`;
     const event: ThreadEvent = {
-      ...(this.privateTyped && { privateTypedVersion: PRIVATE_TYPED_VERSION }),
+      ...(this.privateTyped && { privateTypedVersion: this.typedVersion }),
       eventId: this.nextId("evt"),
       messageId,
       turnId,
@@ -578,7 +600,7 @@ export class ConversationService {
   }
 
   recordSharedTeaching(storeId: string, messageId: string, sourceKey: string, exactText: string): void {
-    if (this.freeTyping) throw new Error("Unavailable");
+    if (this.ephemeral) throw new Error("Unavailable");
     const record = this.threads.get(storeId);
     if (!record) return;
     record.events.push({
@@ -596,7 +618,7 @@ export class ConversationService {
 
   /** Server-confirmed exact selection only; never registry/system authority. */
   recordSharedExcerpt(storeId: string, messageId: string, exactText: string, sourceRevision: string, previewedAtIso: string): void {
-    if (this.freeTyping) throw new Error("Unavailable");
+    if (this.ephemeral) throw new Error("Unavailable");
     const record = this.threads.get(storeId);
     if (!record) throw new Error('Unavailable');
     const eventId = this.nextId('evt');
@@ -846,7 +868,7 @@ export class ConversationService {
 
     const request: ConversationProviderRequest = deepFreezeDetached({
       requestId: this.nextId("req"),
-      ...(this.privateTyped ? PRIVATE_LISTENING : {
+      ...(this.privateTyped ? this.comparisonV3 ?? PRIVATE_LISTENING : {
         policyIdentity: this.freeTyping ? DEPTH_POLICY_IDENTITY : CONVERSATION_POLICY_IDENTITY,
         policySha256: this.freeTyping ? DEPTH_POLICY_SHA256 : CONVERSATION_POLICY_BLOCK_SHA256,
         policyBody: this.freeTyping ? DEPTH_POLICY_BLOCK : CONVERSATION_POLICY_BLOCK,
@@ -927,7 +949,7 @@ export class ConversationService {
       sourceCards: [...new Set(response.sourceIds)].map((id) => admitted.get(id)!),
     };
     const assistantEvent: ThreadEvent = {
-      ...(this.privateTyped && { privateTypedVersion: PRIVATE_TYPED_VERSION }),
+      ...(this.privateTyped && { privateTypedVersion: this.typedVersion }),
       eventId: this.nextId("evt"),
       messageId: `assistant-of-${userEvent.messageId}`,
       turnId,

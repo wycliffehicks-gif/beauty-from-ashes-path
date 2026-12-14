@@ -1600,6 +1600,42 @@ body :where(h1, h2, h3, h4, p, li, span, a, button) {
   overflow-wrap: break-word;
 }
 
+/* Returning visitors may use a narrow phone with a large default font.
+   Let the choice groups use the available reading width, even at 200%. */
+.return-visit :is(h1, h2, h3, p, li, span, a, button, legend, summary, blockquote) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.return-visit :is(.btn-quiet, .btn-primary-journey) {
+  padding: 0.375rem min(1.25rem, 5vw);
+  white-space: normal;
+  text-align: center;
+  line-height: 1.4;
+}
+.return-choices {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.5rem;
+}
+.return-choices .bfa-journey-choice {
+  min-width: 0;
+  gap: min(0.75rem, 3vw);
+  padding: 0.625rem min(1rem, 4vw);
+}
+.return-choices .bfa-journey-choice:has(:checked) {
+  border-color: var(--primary);
+  background: color-mix(in oklab, var(--champagne) 24%, var(--bfa-paper));
+}
+.return-choices .bfa-journey-choice:has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.return-visit :is(.surface-card, details) {
+  padding-inline: min(1.25rem, 5vw);
+}
+
 /* Expandable term headings also wrap long words when enlarged text needs it. */
 .journey-main details > summary {
   overflow-wrap: anywhere;

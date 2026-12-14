@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { WrittenCheckIn } from "@/components/return-and-reflect/WrittenCheckIn";
 import { getFirstJourneyDay } from "@/content/first-journey";
@@ -36,10 +36,25 @@ function ReturnPage() {
   const allowed =
     ready && hasCurrentAcceptance(prefs) && getPilotReturnAccess(progress.completedDays, entitlement).canReturn;
   const contentRef = usePageFocus({ screenKey: "page:return-and-reflect", ready });
+  const hadFocus = useRef(false);
+  const screen = !ready ? "loading" : allowed ? String(prefs.showSpiritual) : "closed";
+  const previousScreen = useRef(screen);
+
+  useEffect(() => {
+    const previous = previousScreen.current;
+    previousScreen.current = screen;
+    // A preference or access change in another tab can remove the focused
+    // control. Keep focus on this page without interrupting a surviving link.
+    if (previous !== "loading" && previous !== screen && hadFocus.current && document.activeElement === document.body) {
+      contentRef.current?.querySelector("h1")?.focus();
+    }
+  }, [contentRef, screen]);
 
   return (
-    <section ref={contentRef} className="space-y-6 pb-6">
-      <h1 className="bfa-heading bfa-h1 font-serif">Return and Reflect</h1>
+    <section ref={contentRef} className="return-visit space-y-6 pb-6"
+      onFocusCapture={() => { hadFocus.current = true; }}
+      onBlurCapture={(event) => { if (event.relatedTarget) hadFocus.current = false; }}>
+      <h1 tabIndex={-1} className="bfa-heading bfa-h1 font-serif">Return and Reflect</h1>
       {!ready ? (
         <p role="status" className="bfa-copy-support text-muted-foreground">Checking your journey…</p>
       ) : allowed ? (
@@ -53,7 +68,7 @@ function ReturnPage() {
       )}
       <div className="flex flex-wrap items-center gap-4">
         <Link to="/" className="btn-quiet inline-flex">Back to your journey</Link>
-        <a href="/support" className="text-link">Support &amp; Safety</a>
+        <a href="/support" className="bfa-copy-support inline-flex min-h-[44px] items-center text-primary underline underline-offset-4">Support &amp; Safety</a>
       </div>
     </section>
   );
@@ -79,7 +94,7 @@ function ReturnVisit({ progress, showSpiritual }: { progress: JourneyProgress; s
           <h2 id="return-today" className="bfa-h2 font-serif">A question for today</h2>
           <p className="bfa-copy">{returnQuestion.prompt}</p>
           {returnPractice && (
-            <Link to="/practice/$id" params={{ id: returnPractice.id }} className="text-link">
+            <Link to="/practice/$id" params={{ id: returnPractice.id }} className="bfa-copy-support inline-flex min-h-[44px] items-center text-primary underline underline-offset-4">
               {returnPractice.title}
             </Link>
           )}
@@ -95,9 +110,9 @@ function ReturnVisit({ progress, showSpiritual }: { progress: JourneyProgress; s
           id="return-day"
           value={dayId}
           onChange={(event) => setDayId(event.target.value)}
-          className="bfa-copy min-h-[48px] w-full rounded-lg border border-border bg-background px-3"
+          className="bfa-copy min-h-[48px] w-full min-w-0 max-w-full rounded-lg border border-[var(--bfa-control-border)] bg-background px-3"
         >
-          <option value="">Select a day</option>
+          <option value="">Choose</option>
           {JOURNEY_DAYS.map((day) => (
             <option key={day.id} value={day.id}>Day {day.day} · {day.title}</option>
           ))}

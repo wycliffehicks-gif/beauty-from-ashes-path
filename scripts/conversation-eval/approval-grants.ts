@@ -20,6 +20,7 @@ import { z } from "zod";
 import type { SupportedEvalManifest } from "./manifest";
 import { GPT6_LUNA_STANDARD_PRICE_BASIS } from "./pricing";
 import { DEPTH_MANIFEST_VERSION, DEPTH_PRICE_BASIS } from "./depth-catalog";
+import { THEME_MANIFEST_VERSION, THEME_PRICE_BASIS } from "./theme-catalog";
 
 export const APPROVAL_GRANTS_VERSION = "bfa-approval-grants-v1";
 export const DEFAULT_GRANTS_PATH = "scripts/conversation-eval/approval-grants.json";
@@ -69,6 +70,8 @@ export const PRICE_BASIS_SHA256 = sha256Hex(
 );
 export const DEPTH_PRICE_BASIS_SHA256 = sha256Hex(JSON.stringify(DEPTH_PRICE_BASIS));
 
+export const THEME_PRICE_BASIS_SHA256 = sha256Hex(JSON.stringify(THEME_PRICE_BASIS));
+
 /** Load the grant registry. A missing or empty registry means UNAPPROVED. */
 export function loadApprovalGrants(path: string = DEFAULT_GRANTS_PATH): ApprovalGrant[] {
   let raw: string;
@@ -113,8 +116,9 @@ export function admitLiveGrant(
   if (!checked.success) return { ok: false, code: "grant-scope-mismatch", detail: "invalid grant" };
   const grant = checked.data;
   const s = grant.scope;
-  const priceDigest = manifest.manifestVersion === DEPTH_MANIFEST_VERSION
-    ? DEPTH_PRICE_BASIS_SHA256 : PRICE_BASIS_SHA256;
+  const priceDigest = manifest.manifestVersion === THEME_MANIFEST_VERSION
+    ? THEME_PRICE_BASIS_SHA256
+    : manifest.manifestVersion === DEPTH_MANIFEST_VERSION ? DEPTH_PRICE_BASIS_SHA256 : PRICE_BASIS_SHA256;
   if (
     s.model !== manifest.provider.model ||
     s.serviceTier !== manifest.provider.serviceTier ||

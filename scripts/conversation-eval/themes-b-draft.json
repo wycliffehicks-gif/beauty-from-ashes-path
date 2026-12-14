@@ -1,0 +1,65 @@
+{
+  "manifestVersion": "bfa-four-themes-eval-manifest-v1",
+  "label": "BFA private listening v2 T03 and T04",
+  "approval": null,
+  "expiresAtIso": null,
+  "provider": {
+    "name": "openai-direct",
+    "model": "gpt-6-luna",
+    "reasoningEffort": "none",
+    "serviceTier": "default"
+  },
+  "policySha256": "af897024cc663238a326f83d5ca75ba14a080a7f59a26502bc688fcb1b27c519",
+  "sourceSnapshotSha256": "74b53578be20ccfe8d92797d92cce79dca16a016ac793733aea1eaed3e32c3d1",
+  "cases": [
+    {
+      "caseId": "T03",
+      "turns": [
+        "I retired on Friday. I wanted this. On Monday I got dressed for work before I realized what I was doing.",
+        "I don’t miss the hours. I miss being the person the new staff came to when they felt unsure.",
+        "Please don’t suggest volunteering. I’m trying to figure out who I am now."
+      ]
+    },
+    {
+      "caseId": "T04",
+      "turns": [
+        "I’ve always had people to laugh with. For years I’ve wished I had someone I could call on a hard night.",
+        "I’m not looking for a bigger circle. I’d like one person I didn’t have to be funny for.",
+        "Could we leave it there for today?"
+      ]
+    }
+  ],
+  "limits": {
+    "maxOutputTokens": 512,
+    "deadlineMs": 20000,
+    "maxDispatchAttempts": 6,
+    "maxUsdMicros": 15000,
+    "maxInputBytes": 12000
+  },
+  "rules": {
+    "noRetry": true,
+    "noFallback": true,
+    "freshThreadPerCase": true,
+    "spiritualPreference": "off"
+  },
+  "priceBasis": {
+    "source": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+    "retrievedOn": "2026-12-14",
+    "model": "gpt-6-luna",
+    "tier": "default",
+    "inputPerMillionUsdMicros": 100000,
+    "cachedInputPerMillionUsdMicros": 10000,
+    "cacheWritePerMillionUsdMicros": 125000,
+    "outputPerMillionUsdMicros": 500000
+  },
+  "accounting": {
+    "ledgerPath": "artifacts/conversation-eval/themes-b/ledger.json",
+    "evidenceDir": "artifacts/conversation-eval/themes-b/evidence"
+  },
+  "stopConditions": [
+    "Any model, tier or usage mismatch stops the run with the reservation retained.",
+    "Any refusal, incomplete, malformed or oversize response stops the run.",
+    "Any ledger refusal (lock, corruption, conflict, limit) stops the run.",
+    "No more than six dispatches in this batch, with no retries or fallback models."
+  ]
+}

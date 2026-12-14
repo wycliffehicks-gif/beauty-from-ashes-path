@@ -14,7 +14,7 @@ export interface BrowserVoiceHost extends BrowserCaptureEnvironment {
   window: EventTarget;
   /** Consume the person's deliberate choice on each Start or Resume. A
    * previously granted browser permission does not replace this choice. */
-  takeConsent(attempt: VoiceAttempt): boolean;
+  takeConsent(action: "start" | "resume", storeId: string | null): boolean;
   /** The server independently owns permission, expiry and usage limits. */
   admit: VoiceServicePorts["admit"];
   /** Borrow this initially muted stream only for the given attempt. The
@@ -43,11 +43,29 @@ export function createBrowserVoiceBinding(service: ConversationService, host: Br
     host.onStateChange();
   }
 
-  const binding = new ConversationVoiceBinding(service, {
+  // Consume a single explicit choice at invocation. The shared controller
+  // may reject an unknown thread or duplicate start before calling admit.
+  // In those cases an old choice must not carry into the next request.
+  function chosen(action: "start" | "resume", storeId: string | null) {
+    try {
+      return host.takeConsent(action, storeId) === true;
+    } catch {
+      return false;
+    }
+  }
+  class BrowserBinding extends ConversationVoiceBinding {
+    override async start(storeId: string) {
+      return chosen("start", storeId) && super.start(storeId);
+    }
+    override async resume() {
+      return chosen("resume", this.snapshot().storeId) && super.resume();
+    }
+  }
+
+  const binding = new BrowserBinding(service, {
     async admit(attempt) {
       const { signal } = attempt;
       if (
-        host.takeConsent(attempt) !== true ||
         signal.aborted ||
         !visible() ||
         !host.isSecureContext ||

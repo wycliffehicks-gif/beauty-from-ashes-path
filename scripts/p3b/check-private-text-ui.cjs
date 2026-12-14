@@ -89,11 +89,13 @@ async function sendReviewed() {
   await page.getByRole("button", { name: "Prepare fictional message" }).click();
   const send = page.getByRole("button", { name: "Send reviewed message" });
   await expect(send).toBeVisible();
+  await send.focus();
   await send.evaluate((button) => {
     button.click();
     button.click();
   });
   await page.waitForFunction(() => window.privateTextFixture.hasPending());
+  await expect(page.getByLabel("Fictional message", { exact: true })).toBeFocused();
   const { reviews, operations } = await page.evaluate(() => ({
     reviews: window.privateTextFixture.reviews,
     operations: window.privateTextFixture.operations,

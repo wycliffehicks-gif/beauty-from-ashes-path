@@ -80,6 +80,20 @@ async function until(done: () => boolean) {
 }
 
 describe("browser microphone and shared voice lifecycle with fictional devices", () => {
+  it("retires a choice even when the controller rejects the request before admission", async () => {
+    const { binding, state, start } = await fixture();
+    state.consent = true;
+    expect(await binding.start("missing")).toBe(false);
+    expect(await binding.start("first")).toBe(false);
+    expect(state.admissions).toBe(0);
+    expect(await start()).toBe(true);
+    state.consent = true;
+    expect(await binding.resume()).toBe(false);
+    await binding.pause();
+    expect(await binding.resume()).toBe(false);
+    expect(state.requests).toHaveLength(1);
+  });
+
   it("requires deliberate consent and admission before a prompt, even after prior permission", async () => {
     const { binding, state, start } = await fixture();
     expect(await binding.start("first")).toBe(false);

@@ -1,6 +1,3 @@
-export const feedbackRecipient = "wycliffe.hicks@gmail.com";
-export const feedbackSubject = "Beauty from Ashes Pilot Feedback";
-
 export const feedbackQuestions = [
   {
     id: "area",
@@ -39,7 +36,5 @@ export function previewFeedback(choices: FeedbackChoices) {
     if (answer) lines.push(`${question.prompt}\n${answer}`);
   }
   if (!lines.length) return null;
-  const body = lines.join("\n\n");
-  const href = `mailto:${feedbackRecipient}?subject=${encodeURIComponent(feedbackSubject)}&body=${encodeURIComponent(body.replaceAll("\n", "\r\n"))}`;
-  return { body, href };
+  return lines.join("\n\n");
 }

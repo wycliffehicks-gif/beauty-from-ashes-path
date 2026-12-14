@@ -109,6 +109,7 @@ export function PrivateTypedReview({
     busy.current = true;
     ++ticket.current;
     setReviewed(null);
+    document.getElementById("staging-message")?.focus();
     send(current.requestId);
   }
   return (

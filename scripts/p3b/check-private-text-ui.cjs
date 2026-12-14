@@ -138,6 +138,30 @@ test("one reviewed message renders both turns in the signed-in thread after a do
   await assertOneSend();
 });
 
+test("an older scripted exchange remains readable but cannot feed a private draft", async () => {
+  await open(true);
+  await page.getByRole("button", { name: "Refresh saved list" }).click();
+  await page.getByRole("button", { name: "Reopen conversation 1" }).click();
+  await expect(turns().locator("p")).toHaveText(["Earlier test message", "Earlier scripted reply"]);
+  await expect(page.getByText(/You can read this earlier test here/)).toBeVisible();
+  const draft = page.getByLabel("Fictional message", { exact: true });
+  const prepare = page.getByRole("button", { name: "Prepare fictional message" });
+  await expect(draft).toHaveCount(0);
+  await expect(prepare).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Preview selected excerpt" })).toHaveCount(0);
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await draft.fill(message);
+  await prepare.click();
+  await expect(page.getByTestId("reviewed-text")).toHaveText(message);
+  await expect(turns()).toHaveCount(0);
+  await expect(page.getByTestId("reviewed-context")).toHaveCount(0);
+  const { operations, reviews } = await page.evaluate(() => window.privateTextFixture);
+  assert.deepEqual(operations.map((op) => op.action), ["list", "reopen", "create"]);
+  assert.equal(reviews.length, 1);
+  assert.notEqual(reviews[0].thread, operations[1].thread);
+  assert.equal(reviews[0].revision, 0);
+});
+
 test("the review identifies the recipient, keeps the draft editable and retires an old send", async () => {
   await open(true);
   await page.getByRole("button", { name: "New conversation" }).click();
@@ -151,6 +175,8 @@ test("the review identifies the recipient, keeps the draft editable and retires 
   await expect(page.getByRole("heading", { name: "Check your message before sending" })).toBeFocused();
   await expect(page.getByTestId("reviewed-text")).toHaveText(message);
   await expect(page.getByText(/Christian content is off.*OpenAI/)).toBeVisible();
+  await expect(page.getByText("This is your first message. No earlier text will be included.")).toBeVisible();
+  await expect(page.getByTestId("reviewed-context")).toHaveCount(0);
   await page.getByRole("button", { name: "Keep editing" }).click();
   await expect(draft).toBeFocused();
   await expect(draft).toHaveValue(message);
@@ -164,6 +190,66 @@ test("the review identifies the recipient, keeps the draft editable and retires 
   assert.deepEqual(operations.map((op) => op.action), ["create"]);
   assert.equal(reviews.length, 2);
   assert.notEqual(reviews[0].requestId, reviews[1].requestId);
+});
+
+test("a follow-up shows the prior exchange and preserves the new draft on return to editing", async () => {
+  await sendReviewed();
+  await page.evaluate((answer) => window.privateTextFixture.finish(answer), reply);
+  await expect(turns().locator("p")).toHaveText([message, reply]);
+  const followUp = "What I miss most is the way she signed her name.";
+  const draft = page.getByLabel("Fictional message", { exact: true });
+  await draft.fill(followUp);
+  await page.getByRole("button", { name: "Prepare fictional message" }).click();
+  await expect(page.getByRole("heading", { name: "Check your message before sending" })).toBeFocused();
+  await expect(page.getByTestId("reviewed-text")).toHaveText(followUp);
+  await expect(page.getByText("OpenAI will also receive 2 earlier messages from this conversation.")).toBeVisible();
+  const earlier = page.getByTestId("reviewed-context");
+  await expect(earlier.locator("ul")).toBeHidden();
+  await earlier.locator("summary").press("Enter");
+  await expect(earlier.locator("ul")).toBeVisible();
+  await expect(earlier.locator("li span")).toHaveText(["You", "Beauty from Ashes"]);
+  await expect(earlier.locator("li p")).toHaveText([message, reply]);
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue(followUp);
+  await expect(earlier).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send reviewed message" })).toHaveCount(0);
+  const reviews = await page.evaluate(() => window.privateTextFixture.reviews);
+  assert.equal(reviews.length, 2);
+  assert.equal(reviews[1].message, followUp);
+  assert.equal(reviews[1].revision, 1);
+  assert.notEqual(reviews[0].requestId, reviews[1].requestId);
+  await assertOneSend();
+});
+
+test("only the confirmed fictional selection appears in the earlier text", async () => {
+  await open(true);
+  await page.getByRole("button", { name: "New conversation" }).click();
+  const source = page.getByLabel("Fictional source material");
+  const excerpt = "I am making room for one honest step.";
+  await source.focus();
+  await source.evaluate((field, text) => {
+    const start = field.value.indexOf(text);
+    if (start < 0) throw new Error("Fictional text unavailable");
+    field.setSelectionRange(start, start + text.length);
+  }, excerpt);
+  await source.press("Shift");
+  await page.getByRole("button", { name: "Preview selected excerpt" }).click();
+  await expect(page.getByRole("dialog").getByText(excerpt, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm exact share" }).click();
+  await expect(turns().locator("p")).toHaveText([excerpt]);
+  await page.getByLabel("Fictional message", { exact: true }).fill(message);
+  await page.getByRole("button", { name: "Prepare fictional message" }).click();
+  await expect(page.getByText("OpenAI will also receive 1 fictional excerpt you chose to share.")).toBeVisible();
+  const earlier = page.getByTestId("reviewed-context");
+  await earlier.locator("summary").click();
+  await expect(earlier.locator("li span")).toHaveText(["Selected fictional excerpt"]);
+  await expect(earlier.locator("li p")).toHaveText([excerpt]);
+  await expect(earlier).not.toContainText("SYNTHETIC_ADJACENT");
+  assert.deepEqual(
+    await page.evaluate(() => window.privateTextFixture.operations.map((op) => op.action)),
+    ["create", "excerpt"],
+  );
 });
 
 test("an ambiguous send retains the draft and gives no reply or automatic retry", async () => {

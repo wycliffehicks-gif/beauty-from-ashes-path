@@ -14,6 +14,40 @@ interface Props {
   matchesPrivateSession?: () => Promise<boolean>;
 }
 
+function EarlierText({ active }: { active: ActiveThread }) {
+  const earlier = active.inspection?.events.filter((event) => event.status === "delivered") ?? [];
+  if (earlier.length === 0) {
+    return <p className="bfa-copy-support">This is your first message. No earlier text will be included.</p>;
+  }
+  const messages = earlier.filter((event) => event.role !== "shared-source").length;
+  const excerpts = earlier.filter((event) => event.sharedExcerpt).length;
+  const other = earlier.length - messages - excerpts;
+  const included = [
+    messages && `${messages} earlier ${messages === 1 ? "message" : "messages"} from this conversation`,
+    excerpts && `${excerpts} fictional ${excerpts === 1 ? "excerpt" : "excerpts"} you chose to share`,
+    other && `${other} shared ${other === 1 ? "reading" : "readings"}`,
+  ].filter(Boolean);
+  return (
+    <>
+      <p className="bfa-copy-support">OpenAI will also receive {included.join(" and ")}.</p>
+      <details data-testid="reviewed-context">
+        <summary className="cursor-pointer py-2">Review the earlier text</summary>
+        <ul className="mt-2 space-y-3">
+          {earlier.map((event) => (
+            <li key={event.eventId} className="border-l-2 border-border pl-3 [overflow-wrap:anywhere]">
+              <span className="bfa-copy-support font-medium">
+                {event.role === "user" ? "You" : event.role === "assistant" ? "Beauty from Ashes"
+                  : event.sharedExcerpt ? "Selected fictional excerpt" : "Shared reading"}
+              </span>
+              <p dir="auto" className="bfa-copy whitespace-pre-wrap">{event.text}</p>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </>
+  );
+}
+
 export function PrivateTypedReview({
   active,
   message,
@@ -124,7 +158,10 @@ export function PrivateTypedReview({
           </p>
           <p className="bfa-copy-support">
             Christian content is {preferenceOn ? "on" : "off"}.
-            {" "}An approved send shares this message and the relevant conversation context with OpenAI.
+            {" "}If you send, OpenAI will receive this message and your content preferences.
+          </p>
+          <EarlierText active={active} />
+          <p className="bfa-copy-support">
             AI can misunderstand what you mean. You can keep editing or leave without sending.
           </p>
           <p role="status" className="text-sm">

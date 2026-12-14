@@ -9,6 +9,7 @@ import { stagingOperation } from "../staging/adapter.server";
 import { createPrivateTypedRequestAuth } from "../staging/private-typed-auth.server";
 import { reviewPrivateTypedMessage } from "../staging/private-typed-review.server";
 import { unseal } from "../staging/seal.server";
+import { resolveFixtureCase } from "../service/semantic-fixtures";
 import { privateSpendDigest } from "./private-typed-spend-fixture";
 import { createPrivateTypedDispatchFixture } from "./private-typed-dispatch-fixture";
 import prices from "../../../../../scripts/conversation-eval/price-snapshot.json";
@@ -59,7 +60,7 @@ type RequestEffect =
   | "lost-response"
   | "invalid-answer";
 
-async function prepareExchange(effect: RequestEffect = "complete") {
+async function prepareExchange(effect: RequestEffect = "complete", draftText = message) {
   const owner = randomUUID();
   const session = randomUUID();
   const claims = {
@@ -265,7 +266,7 @@ async function prepareExchange(effect: RequestEffect = "complete") {
     thread: active.thread,
     revision: active.revision,
     token: active.token,
-    message,
+    message: draftText,
     preferenceOn: false,
     requestId: randomUUID(),
   };
@@ -277,7 +278,7 @@ async function prepareExchange(effect: RequestEffect = "complete") {
     model: "gpt-6-luna",
   });
   expect(Object.values(reviewed)).not.toContain(active.token);
-  expect(JSON.stringify(reviewed)).not.toContain(message);
+  expect(JSON.stringify(reviewed)).not.toContain(draftText);
   expect(sent).toHaveLength(0);
   expect(rpcNames).toEqual(["bfa_p3b_create"]);
 
@@ -321,10 +322,13 @@ async function prepareExchange(effect: RequestEffect = "complete") {
     JSON.stringify({ version: 1, materials: [{ approval, manifestBytes, priceSnapshotBytes }] }),
   );
 
-  async function send(changes: Partial<typeof draft> = {}) {
+  async function send(
+    changes: Partial<typeof draft> = {},
+    action: "private-append" | "append" = "private-append",
+  ) {
     const auth = await createPrivateTypedRequestAuth(client, claims, bearer);
     if (!auth) throw new Error("Fictional private session refused");
-    return stagingOperation({ ...draft, ...changes, action: "private-append" }, client, auth);
+    return stagingOperation({ ...draft, ...changes, action }, client, auth);
   }
   async function state() {
     const charge = await database.one(
@@ -368,6 +372,63 @@ it.skipIf(!engine)(
     expect(privateSpendDigest(test.sent[0])).toBe(test.reviewed.wireSha256);
     await expect(test.send()).rejects.toThrow();
     expect(test.sent).toHaveLength(1);
+    expect(await test.state()).toEqual({
+      state: "settled",
+      charged_micros: 24,
+      revision: 1,
+      saved_snapshot: null,
+    });
+    test.assertTransport();
+  },
+);
+const privateExamples = (["private-append", "append"] as const).flatMap((action) => [
+  { action, fixtureId: "C10-prayer", draftText: "Please write a short Christian prayer for patience today." },
+  { action, fixtureId: "O07-report", draftText: "I came home yesterday and couldn't talk to anyone." },
+]);
+it.skipIf(!engine).each(privateExamples)(
+  "keeps $action private and sends $fixtureId verbatim without any developer interpretation or permission",
+  async ({ action, fixtureId, draftText }) => {
+    // The same words deliberately have special meaning in the separate developer preview.
+    expect(resolveFixtureCase(draftText)?.id).toBe(fixtureId);
+    const test = await prepareExchange("complete", draftText);
+    const result = await test.send({}, action);
+    if (result.kind !== "active") throw new Error("Expected the reviewed fictional exchange");
+
+    expect(test.sent).toHaveLength(1);
+    const wire = test.sent[0];
+    expect(privateSpendDigest(wire)).toBe(test.reviewed.wireSha256);
+    expect(new TextEncoder().encode(wire).byteLength).toBe(test.reviewed.wireBytes);
+    const payload = JSON.parse(JSON.parse(wire).input[0].content);
+    expect(payload).toMatchObject({
+      policyIdentity: "bfa-private-typed-listening-v2",
+      message: draftText,
+      history: [],
+      effectiveContext: [],
+      restrictions: [],
+      sources: [],
+      sharedExcerpts: [],
+      spiritual: {
+        devotionalContentPermitted: false,
+        prayerPermitted: false,
+        scripturePermitted: false,
+      },
+    });
+    expect(payload).not.toHaveProperty("fixture");
+    expect(result.inspection).toMatchObject({
+      preferenceOn: false,
+      grants: [],
+      derived: [],
+      restrictions: [],
+      events: [
+        { role: "user", text: draftText, status: "delivered" },
+        { role: "assistant", text: reply, status: "delivered" },
+      ],
+    });
+    const { authority } = await unseal(result.token, test.owner, test.reviewed.threadId, 1);
+    expect(authority.record.events).toEqual(result.inspection?.events);
+    expect(authority.record.derived).toEqual([]);
+    expect(authority.issuer.issued).toEqual([]);
+    expect(await test.finishedRevision()).toBe(1);
     expect(await test.state()).toEqual({
       state: "settled",
       charged_micros: 24,

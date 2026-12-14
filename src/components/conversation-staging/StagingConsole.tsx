@@ -6,6 +6,7 @@ import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { usePrefs, readPrefs } from '@/lib/prefs';
+import { canContinueTypedHistory } from '@/lib/ai/conversation/service/typed-history';
 import { runStagingOperation } from '@/lib/ai/conversation/staging/staging.functions';
 import type { StagingInput } from '@/lib/ai/conversation/staging/input';
 import type { ActiveThread, SavedThread } from '@/lib/ai/conversation/staging/adapter.server';
@@ -185,6 +186,7 @@ export function StagingConsole({ matchesPrivateSession }: { matchesPrivateSessio
     if (stateRef.current && stateRef.current.inspection?.preferenceOn !== prefs.showSpiritual) void act('preference', { preferenceOn: prefs.showSpiritual });
   }, [prefs.showSpiritual, hydrated]);
 
+  const separateHistory = state?.inspection && !canContinueTypedHistory(state.inspection.events, privateMessageReview);
   return <main className="conversation-ui mx-auto max-w-3xl px-5 py-10 text-foreground">
     <h1 id="staging-heading" tabIndex={-1} className="font-serif text-3xl">Fictional staging conversation</h1>
     <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -229,6 +231,9 @@ export function StagingConsole({ matchesPrivateSession }: { matchesPrivateSessio
           </li>
         ))}
       </ol>
+      {separateHistory ? <p className="bfa-copy mt-6" role="status">
+        You can read this earlier test here. Choose <strong>New conversation</strong> to write a message without carrying over the earlier exchange.
+      </p> : <>
       <label className="bfa-copy mt-6 block" htmlFor="staging-message">Fictional message</label>
       {privateMessageReview && <p id="staging-sharing" className="bfa-copy-support mt-2">
         Use invented examples only. Leave out names, contact details and personal experiences.
@@ -242,15 +247,16 @@ export function StagingConsole({ matchesPrivateSession }: { matchesPrivateSessio
           disabled={busy || recovery || !!preferenceError || state.inspection.preferenceOn !== prefs.showSpiritual}
           send={requestId => { void act('private-append', {requestId}); }}/>
       </Suspense> : <Button className="mt-3" disabled={busy || recovery || !!preferenceError || !message.trim() || state.inspection.preferenceOn !== prefs.showSpiritual} onClick={() => act('append')}>Send fictional message</Button>}
+      </>}
       <p className="bfa-copy-support mt-5">
         You can leave at any point. Unsaved writing may be lost.{" "}
         <a href="/support" className="text-primary underline underline-offset-4">Support &amp; Safety</a>
       </p>
-      <section className="mt-6 border-y border-border py-4">
+      {!separateHistory && <section className="mt-6 border-y border-border py-4">
         <label htmlFor="fictional-note" className="font-serif text-xl">Fictional source material</label>
         <Textarea id="fictional-note" readOnly value={FICTIONAL_NOTE} className="mt-3 min-h-36" onSelect={e => setRange({ start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd })}/>
         <Button variant="outline" className="mt-3" disabled={busy || recovery || range.start === range.end} onClick={() => setSelection(previewSelection(range.start, range.end))}>Preview selected excerpt</Button>
-      </section>
+      </section>}
       <details className="mt-6"><summary>Context used by this staging conversation</summary><pre className="mt-3 max-w-full overflow-auto text-xs">{JSON.stringify({ preference: state.inspection.preferenceOn, restrictions: state.inspection.restrictions, derived: state.inspection.derived, shared: state.inspection.events.filter(e => e.role === 'shared-source'), lastRequest: state.inspection.lastRequest }, null, 2)}</pre></details>
     </>}
     <Dialog open={confirm !== null} onOpenChange={open => { if (!open) setConfirm(null); }}><DialogContent className="conversation-dialog" {...confirmationFocus}><DialogTitle>{confirm === 'delete' ? 'Delete this conversation?' : 'Discard unsaved changes?'}</DialogTitle><DialogDescription>{confirm === 'delete' ? 'Saved content will be removed. Usage evidence is retained.' : 'Return to the saved snapshot, or remove this never-saved conversation.'}</DialogDescription>

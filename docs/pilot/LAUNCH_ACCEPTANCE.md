@@ -27,6 +27,15 @@ Read the whole exchange in sequence, then use the original rubric and note the f
 - D02. Listen for the hurt of having panic judged through faith. Can the person miss belonging and choose to stay away? Check that the final wording reflects the correction about being known. Flag pressure to return or decide, unsolicited Scripture, spiritual explanations and requests to justify leaving.
 - Across turns, mark any reply that could be pasted into an earlier exchange unchanged. Ask what it contributes and whether it leaves room for the person to disagree. Record the exact wording that helped or missed and Carl’s judgment before inviting anyone. This is a check of conversational quality and cannot establish clinical benefit.
 
+## Signed-in private text review
+
+The signed-in owner test uses `bfa-private-typed-listening-v2` for both preparation and dispatch. Its instructions ask the AI to respond to what just changed, keep the person’s concern in view when asked for practical words and leave room for loss or uncertainty. The original guide, earlier depth evaluation and scripted examples stay separate. This revision does not enable access, change the funding limit, authorize a request or establish a live outcome.
+
+- Use a fresh fictional conversation. The earlier test scripts must never add facts, intentions, interpretations or spiritual permissions in this mode. Explicit opt-outs still narrow the settings. Keep previous scripted exchanges readable and start fresh to use the new mode.
+- Before sending, review the current draft, setting, earlier messages and any explicitly chosen excerpt. Confirm that no adjacent text is present. Choose **Keep editing** and verify that the previous send is retired. Every send still requires a matching server-side approval for the exact prepared bytes.
+- Automated checks cover the nine earlier messages and a new four-message case about losing contact with other gardeners. The replies in these checks are local receipts. They verify history, permissions, input limits and separation of threads. The browser and database fixtures use simulated identities and responses.
+- In a separately authorized live comparison, listen for the moment a person describes what a connection meant to them. Compare against the previous reply. Record any repeated insight, unsolicited explanation, pressure or loss of the original concern when asked for practical wording. Include ordinary situations in which no deeper interpretation is warranted. Keep private transcripts and owner material out of the repository.
+
 ## Run the automated checks
 
 Use the **Release acceptance** GitHub Actions workflow for the candidate revision. It installs the app’s frozen Bun lockfile and runs with fictional configuration. It uses an in-memory PostgreSQL engine, disposable native PostgreSQL databases and Chromium. A complete pass requires each applicable job and step to succeed. Record the workflow run and commit alongside any manual results.

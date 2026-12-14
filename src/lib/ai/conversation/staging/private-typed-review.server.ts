@@ -94,6 +94,7 @@ export async function reviewPrivateTypedMessage(
   let description: Description | undefined;
   const service = new ConversationService({
     verifiedOwnerId: first.ownerId,
+    privateTyped: true,
     provider: {
       async generate(request) {
         clock();

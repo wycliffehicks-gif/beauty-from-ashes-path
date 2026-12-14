@@ -9,12 +9,13 @@
 //
 // Every request is built through the P1 boundary: validateClientTurnRequest
 // and assembleConversationContext (registry admission, grant binding,
-// spiritual access) are reused, never bypassed. The provider is a MOCK.
+// spiritual access) are reused, never bypassed. The default provider is a mock.
 //
 // TRUST LIMITS (P3a): the owner is a fixed developer-preview fixture, not an
 // authenticated person (P3b). Semantic meaning comes from an exact-match
 // fixture table, not understanding. Storage is memory-only and disappears on
-// refresh. No public endpoint exists. Nothing here proves model quality.
+// refresh. The private staging adapter separately verifies ownership and
+// supplies its provider. No service option grants permission to spend.
 
 import { CONVERSATION_CONTRACT_VERSION } from "../contract";
 import { assembleConversationContext } from "../context";
@@ -44,6 +45,8 @@ import { MockVoiceLifecycle, type VoiceOrigin } from "./mock-voice";
 import { sha256HexSync } from "./sha256-sync";
 import { resolveFixtureCase, type FixtureCase } from "./semantic-fixtures";
 import { DEPTH_POLICY_BLOCK, DEPTH_POLICY_IDENTITY, DEPTH_POLICY_SHA256 } from "./depth-policy";
+import { PRIVATE_LISTENING, explicitTypedLimits } from "./private-listening";
+import { canContinueTypedHistory, PRIVATE_TYPED_VERSION } from "./typed-history";
 
 export const PREVIEW_FIXTURE_OWNER_ID = "developer-preview-fixture-owner";
 export const DEFAULT_MAX_HISTORY_EVENTS = 60;
@@ -55,6 +58,7 @@ export const DEFAULT_MAX_HISTORY_CHARS = 24_000;
 export type EventStatus = "delivered" | "not-sent" | "retried" | "cancelled";
 
 export interface ThreadEvent {
+  readonly privateTypedVersion?: string;
   readonly eventId: string;
   readonly messageId: string;
   readonly turnId: string | null;
@@ -156,6 +160,8 @@ export type TurnStage =
   | "before-commit";
 
 export interface ConversationServiceOptions {
+  /** Set only when constructing the private owner review or its matching send. */
+  readonly privateTyped?: boolean;
   /** Construction only. Isolated text rehearsal and approved evaluation, never a client grant. */
   readonly freeTyping?: boolean;
   /** Server adapter only: derived from revalidated auth, never client owner input. */
@@ -238,6 +244,7 @@ export class ConversationService {
   private traceSeq = 0;
   private readonly provider: ConversationProvider;
   private readonly freeTyping: boolean;
+  private readonly privateTyped: boolean;
   private readonly allowTestSources: boolean;
   private readonly passageSourceKeys: readonly string[];
   private readonly maxHistoryEvents: number;
@@ -253,7 +260,10 @@ export class ConversationService {
 
   constructor(options: ConversationServiceOptions = {}) {
     this.freeTyping = options.freeTyping === true;
-    if (this.freeTyping && (!options.provider || options.allowTestSources || options.passageSourceKeys)) {
+    this.privateTyped = options.privateTyped === true;
+    if (this.privateTyped && (this.freeTyping || !options.verifiedOwnerId ||
+      options.verifiedOwnerId === PREVIEW_FIXTURE_OWNER_ID)) throw new Error("Unavailable");
+    if ((this.freeTyping || this.privateTyped) && (!options.provider || options.allowTestSources || options.passageSourceKeys)) {
       throw new Error("Unavailable");
     }
     this.ownerId = options.verifiedOwnerId ?? PREVIEW_FIXTURE_OWNER_ID;
@@ -503,8 +513,12 @@ export class ConversationService {
       (record.events.length > 0 && record.events.at(-1)?.role !== "assistant"))) {
       throw new Error("Unavailable");
     }
+    if (!canContinueTypedHistory(record.events, this.privateTyped)) throw new Error("Unavailable");
+    if (this.privateTyped && (voiceOrigin !== null || !text.trim() || record.historyGap ||
+      record.derived.length || record.grantByTurn.size)) throw new Error("Unavailable");
     const turnId = `bfa-turn-e${this.epoch}-${this.nextId("t")}`;
     const event: ThreadEvent = {
+      ...(this.privateTyped && { privateTypedVersion: PRIVATE_TYPED_VERSION }),
       eventId: this.nextId("evt"),
       messageId,
       turnId,
@@ -514,9 +528,10 @@ export class ConversationService {
       status: "delivered",
     };
     record.events.push(event);
-    const fixture = this.freeTyping ? null : resolveFixtureCase(text);
+    const fixture = this.freeTyping || this.privateTyped ? null : resolveFixtureCase(text);
     const before = record.restrictions.length;
     const next = new Set(record.restrictions);
+    if (this.privateTyped) for (const limit of explicitTypedLimits(text)) next.add(limit);
     for (const d of fixture?.derivations ?? []) {
       if (d.kind === "restriction") for (const r of d.add) next.add(r);
     }
@@ -831,9 +846,11 @@ export class ConversationService {
 
     const request: ConversationProviderRequest = deepFreezeDetached({
       requestId: this.nextId("req"),
-      policyIdentity: this.freeTyping ? DEPTH_POLICY_IDENTITY : CONVERSATION_POLICY_IDENTITY,
-      policySha256: this.freeTyping ? DEPTH_POLICY_SHA256 : CONVERSATION_POLICY_BLOCK_SHA256,
-      policyBody: this.freeTyping ? DEPTH_POLICY_BLOCK : CONVERSATION_POLICY_BLOCK,
+      ...(this.privateTyped ? PRIVATE_LISTENING : {
+        policyIdentity: this.freeTyping ? DEPTH_POLICY_IDENTITY : CONVERSATION_POLICY_IDENTITY,
+        policySha256: this.freeTyping ? DEPTH_POLICY_SHA256 : CONVERSATION_POLICY_BLOCK_SHA256,
+        policyBody: this.freeTyping ? DEPTH_POLICY_BLOCK : CONVERSATION_POLICY_BLOCK,
+      }),
       context: assembled.context,
       history,
       effective,
@@ -910,6 +927,7 @@ export class ConversationService {
       sourceCards: [...new Set(response.sourceIds)].map((id) => admitted.get(id)!),
     };
     const assistantEvent: ThreadEvent = {
+      ...(this.privateTyped && { privateTypedVersion: PRIVATE_TYPED_VERSION }),
       eventId: this.nextId("evt"),
       messageId: `assistant-of-${userEvent.messageId}`,
       turnId,
@@ -975,7 +993,7 @@ export class ConversationService {
 
   /** Start a mock voice session owned by this thread (new identity each time). */
   startVoice(storeId: string): string | null {
-    if (this.freeTyping) return null;
+    if (this.freeTyping || this.privateTyped) return null;
     const record = this.threads.get(storeId);
     if (!record) return null;
     return this.voice.start(record.threadId);

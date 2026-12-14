@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { createMockProvider } from "../service/mock-provider";
 import { ConversationService } from "../service/service";
 import { seal, unseal } from "../staging/seal.server";
 import { reviewPrivateTypedMessage } from "../staging/private-typed-review.server";
@@ -129,6 +130,36 @@ it("derives a content-free review from the original sealed conversation and leav
   for (const value of [h.input.message, h.input.token, h.owner, h.claims.session_id, bearer])
     expect(output).not.toContain(value);
   expect(await unseal(h.input.token, h.owner, h.thread, 0)).toEqual(h.envelope);
+  expect(admin.rpc).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+it.each([
+  "The kitchen window was open on Saturday.",
+  "I came home yesterday and couldn't talk to anyone.",
+])("rejects an earlier simulated exchange even in a valid sealed thread (%s)", async (message) => {
+  const h = await arrange();
+  const mock = new ConversationService({
+    verifiedOwnerId: h.owner,
+    provider: createMockProvider({ delayMs: 0 }),
+  });
+  mock.restoreAuthority(h.envelope.authority, h.thread);
+  const turn = mock.admitUserMessage(h.thread, randomUUID(), message);
+  const outcome = await mock.runTurn(h.thread, turn, {
+    accept: () => true,
+    apply: (result) => expect(result.ok).toBe(true),
+  });
+  expect(outcome).toBe("committed");
+  const authority = mock.exportAuthority(h.thread);
+  expect(authority.record.events).toMatchObject([
+    { role: "user", text: message, status: "delivered" },
+    { role: "assistant", status: "delivered" },
+  ]);
+  // Keep both revisions current so this cannot pass as a stale-token refusal.
+  const revision = ++h.threadRow.revision;
+  const token = await seal({ ...h.envelope, revision, authority });
+  const restored = await unseal(token, h.owner, h.thread, revision);
+  expect(restored.authority.record.events).toEqual(authority.record.events);
+  await expect(h.run({ token, revision })).rejects.toThrow();
   expect(admin.rpc).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
 });

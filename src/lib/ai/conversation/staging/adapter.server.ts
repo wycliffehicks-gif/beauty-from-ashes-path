@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import { ConversationService } from '../service/service';
+import { canContinueTypedHistory } from '../service/typed-history';
 import { createMockProvider } from '../service/mock-provider';
 import { resolveRegistrySource } from '../sources';
 import { sha256HexSync } from '../service/sha256-sync';
@@ -81,6 +82,7 @@ export async function stagingOperation(raw: StagingInput, client: SupabaseClient
       readAllowlistExpiresAt: () => allowlistCeiling }) : null;
   if (privateSend && !privateProvider) throw new Error('Unavailable');
   const service = new ConversationService({ verifiedOwnerId: owner, provider: privateProvider ?? createMockProvider({ delayMs: 250 }),
+    privateTyped: privateSend,
     stageHook: async () => {
       try { await current(row.revision); }
       catch { service.cancelThread(thread, 'stale-server-work'); }
@@ -138,6 +140,9 @@ export async function stagingOperation(raw: StagingInput, client: SupabaseClient
   await service.ready();
   if (input.action === 'append' || input.action === 'private-append' || input.action === 'voice') {
     if (!input.message || !input.requestId) throw new Error('Unavailable');
+    // Reject mixed histories before either provider can reserve a turn.
+    const history = service.inspect(thread);
+    if (!history || !canContinueTypedHistory(history.events, privateSend)) throw new Error('Unavailable');
     const requestId = input.requestId;
     if (privateProvider) {
       // The private coordinator owns its own real monetary claim/dispatch and

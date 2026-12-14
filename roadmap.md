@@ -1,5 +1,11 @@
 # Roadmap
 
+## Private fictional-testing sign-in simplification
+- [x] Keep routine synthetic-only conversation testing available without an account at `/conversation-preview` and link it from the private sign-in screen.
+- [x] Replace the private tester password form with existing-account six-digit email-code authentication; keep public sign-up disabled.
+- [x] Preserve persisted/refreshed sessions, existing tester/reflection/thread records, server ownership/admission checks and all AI/voice/publication restrictions.
+- [x] Verified 3,628 full-suite tests passed (948 optional environment-specific SQL tests skipped), 47 focused sign-in tests, four isolated saved-reflection browser scenarios, strict TypeScript, and a real local unauthenticated mock send/save with zero Auth requests. Actual hosted mailbox delivery was not exercised.
+
 - [x] Use “Continue” with the persistent “Answering is optional.” helper on shared question screens.
 - [x] Add visible, mobile-safe Home, Settings, Back, and Support labels to existing header controls.
 - [x] Add the current stage label and accessible value text above existing progress ticks.

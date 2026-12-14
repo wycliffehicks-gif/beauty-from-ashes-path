@@ -5,7 +5,27 @@ const path = require("node:path");
 const esbuild = require("esbuild");
 const playwright = process.env.BFA_PLAYWRIGHT_MODULE || "playwright";
 const { chromium } = require(playwright);
-const { expect } = require(path.join(playwright, "test"));
+
+// Keep this isolated rehearsal runnable with either the full Playwright test
+// package or the smaller browser-only runtime. Both assertions auto-retry.
+function expect(locator) {
+  return {
+    async toBeVisible() {
+      await locator.waitFor({ state: "visible", timeout: 5000 });
+      assert.equal(await locator.isVisible(), true);
+    },
+    async toHaveCount(expected) {
+      const deadline = Date.now() + 5000;
+      let actual;
+      do {
+        actual = await locator.count();
+        if (actual === expected) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      } while (Date.now() < deadline);
+      assert.equal(actual, expected);
+    },
+  };
+}
 
 const preview = "https://preview--beauty-from-ashes-path.lovable.app";
 const pagePath = "/saved-reflection-staging";
@@ -34,6 +54,7 @@ before(async () => {
     alias: {
       "@": path.join(root, "src"),
       "@tanstack/react-start": fixture,
+      "@tanstack/react-router": fixture,
       "@/integrations/supabase/client": fixture,
       "@/lib/return-and-reflect/private-saved-walkthrough.functions": fixture,
       "@/lib/ai/conversation/staging/private-typed-review.functions": fixture,
@@ -63,7 +84,9 @@ afterEach(async () => {
     await context?.close();
   }
 });
-after(async () => { await browser?.close(); });
+after(async () => {
+  await browser?.close();
+});
 
 async function openRehearsal(origin = preview) {
   await context.route("**/*", async (route) => {
@@ -87,8 +110,9 @@ const button = (name) => page.getByRole("button", { name, exact: true });
 const operations = () => page.evaluate(() => window.savedWalkthroughFixture.operations);
 async function signIn(owner) {
   await page.getByTestId("private-staging-email").fill(owner + "@example.invalid");
-  await page.getByTestId("private-staging-password").fill("fixture-only");
   await page.getByTestId("private-staging-submit").click();
+  await page.getByTestId("private-staging-code").fill("123456");
+  await page.getByTestId("private-staging-verify").click();
   await expect(button("Check saved sample")).toBeVisible();
 }
 async function saveSample() {
@@ -97,7 +121,11 @@ async function saveSample() {
   await expect(preview.getByText(reading, { exact: true })).toBeVisible();
   await expect(preview.getByText(closing, { exact: true })).toBeVisible();
   await button("Save fictional sample").click();
-  await expect(page.getByText("Fictional sample saved. Sign out, then sign in again to check it.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Fictional sample saved. Sign out, then sign in again to check it.", {
+      exact: true,
+    }),
+  ).toBeVisible();
 }
 
 test("off-preview origin presents no tester sign-in or saved-sample controls", async () => {
@@ -138,14 +166,18 @@ test("owner can save, sign out, sign back in, reopen, keep, then delete the samp
   assert.deepEqual(await operations(), ["list", "save", "list", "list", "open"]);
   await button("Delete saved reflection").click();
   await button("Confirm deletion").click();
-  await expect(page.getByText("The saved fictional sample was deleted.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("The saved fictional sample was deleted.", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText(reading, { exact: true })).toHaveCount(0);
   await expect(button("Save fictional sample")).toHaveCount(0);
   await page.getByTestId("private-staging-sign-out").click();
   await signIn("riley");
   await button("Check saved sample").click();
   await expect(button("Save fictional sample")).toHaveCount(0);
-  await expect(page.getByText("The saved fictional sample was deleted.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("The saved fictional sample was deleted.", { exact: true }),
+  ).toBeVisible();
   assert.deepEqual(await operations(), ["list", "save", "list", "list", "open", "delete", "list"]);
 });
 
@@ -158,7 +190,9 @@ test("an earlier owner's delayed read stays hidden after an auth-session change"
   await button("Reopen saved sample").click();
   await page.waitForFunction(() => window.savedWalkthroughFixture.hasPendingOpen());
   await page.evaluate(() => window.savedWalkthroughFixture.switchToOtherOwner());
-  await expect(page.getByText("Check whether this tester has a saved sample.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Check whether this tester has a saved sample.", { exact: true }),
+  ).toBeVisible();
   await page.evaluate(() => window.savedWalkthroughFixture.resolveOpen());
   await expect(page.getByText(reading, { exact: true })).toHaveCount(0);
   await expect(page.getByText(closing, { exact: true })).toHaveCount(0);

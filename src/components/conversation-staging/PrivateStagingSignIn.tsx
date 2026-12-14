@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { StagingConsole } from "./StagingConsole";
@@ -31,7 +32,8 @@ export function PrivateStagingSignIn({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Checking sign-in status…");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const [code, setCode] = useState("");
   const [consoleKey, setConsoleKey] = useState(0);
   const alive = useRef(false);
   const epoch = useRef(0);
@@ -51,7 +53,8 @@ export function PrivateStagingSignIn({
       setConsoleKey(generation.current);
     }
     setEmail("");
-    setPassword("");
+    setCode("");
+    setCodeSent(false);
     setView(id ? "signed-in" : "signed-out");
   }
 
@@ -162,31 +165,64 @@ export function PrivateStagingSignIn({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (
-      previewIsOpen?.() === false ||
-      pending.current ||
-      view !== "signed-out" ||
-      !email.trim() ||
-      !password
-    )
+  async function requestCode(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (previewIsOpen?.() === false || pending.current || view !== "signed-out" || !email.trim())
       return;
     const submittedEmail = email.trim();
-    const submittedPassword = password;
-    // Credentials are used only for this deliberate SDK request. The form
-    // clears before the await; this component never persists or logs them.
-    setEmail("");
-    setPassword("");
     signedOut.current = false;
     pending.current = true;
     const ticket = ++epoch.current;
     setBusy(true);
-    setStatus("Signing in…");
+    setCode("");
+    setCodeSent(false);
+    setStatus("Requesting a sign-in code…");
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
+      const { error } = await supabase.auth.signInWithOtp({
         email: submittedEmail,
-        password: submittedPassword,
+        options: { shouldCreateUser: false },
+      });
+      if (!alive.current || ticket !== epoch.current) return;
+      if (error) throw new Error();
+      setEmail(submittedEmail);
+      setCodeSent(true);
+      setStatus(
+        "If this email belongs to an existing tester account, a sign-in code has been sent. Enter the 6-digit code from the email.",
+      );
+    } catch {
+      if (!alive.current || ticket !== epoch.current) return;
+      setCodeSent(false);
+      setStatus("We couldn’t request a sign-in code. Check the email address and try again.");
+    } finally {
+      if (alive.current && ticket === epoch.current) {
+        pending.current = false;
+        setBusy(false);
+      }
+    }
+  }
+
+  async function verifyCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const submittedCode = code.trim();
+    if (
+      previewIsOpen?.() === false ||
+      pending.current ||
+      view !== "signed-out" ||
+      !codeSent ||
+      !email.trim() ||
+      !/^\d{6}$/.test(submittedCode)
+    )
+      return;
+    signedOut.current = false;
+    pending.current = true;
+    const ticket = ++epoch.current;
+    setBusy(true);
+    setStatus("Checking the sign-in code…");
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: submittedCode,
+        type: "email",
       });
       if (!alive.current || ticket !== epoch.current) return;
       if (error || !data.session || !data.user || data.session.user.id !== data.user.id)
@@ -197,8 +233,8 @@ export function PrivateStagingSignIn({
       setStatus("Signed in for fictional testing.");
     } catch {
       if (!alive.current || ticket !== epoch.current) return;
-      showIdentity(null);
-      setStatus("Sign-in was not completed. Check your details and try again.");
+      setCode("");
+      setStatus("Sign-in was not completed. Check the code or request a new one.");
     } finally {
       if (alive.current && ticket === epoch.current) {
         pending.current = false;
@@ -249,10 +285,10 @@ export function PrivateStagingSignIn({
         </h1>
         <p className="mt-3">
           {SavedReflectionPanel
-            ? "Use your existing fictional tester account to check one saved reflection."
+            ? "Use your existing fictional tester account to check one saved reflection. No password is needed."
             : privateReview
-              ? "Use your existing fictional tester account. An approved message can be sent to the AI provider. The microphone stays off."
-              : "Use your existing fictional tester account. Replies are simulated and the microphone stays off."}
+              ? "Use your existing fictional tester account. No password is needed. An approved message can be sent to the AI provider. The microphone stays off."
+              : "Use your existing fictional tester account. No password is needed. Replies are simulated and the microphone stays off."}
         </p>
         <p
           role="status"
@@ -262,11 +298,11 @@ export function PrivateStagingSignIn({
         >
           {status}
         </p>
-        {view === "signed-out" && (
+        {view === "signed-out" && !codeSent && (
           <form
             method="post"
             data-testid="private-staging-sign-in"
-            onSubmit={signIn}
+            onSubmit={requestCode}
             className="space-y-3"
           >
             <div>
@@ -275,7 +311,7 @@ export function PrivateStagingSignIn({
                 id="private-staging-email"
                 data-testid="private-staging-email"
                 type="email"
-                autoComplete="username"
+                autoComplete="email"
                 autoCapitalize="none"
                 spellCheck={false}
                 required
@@ -286,24 +322,77 @@ export function PrivateStagingSignIn({
                 className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2"
               />
             </div>
+            <Button type="submit" data-testid="private-staging-submit" disabled={busy}>
+              Email me a sign-in code
+            </Button>
+          </form>
+        )}
+        {view === "signed-out" && codeSent && (
+          <form
+            method="post"
+            data-testid="private-staging-code-form"
+            onSubmit={verifyCode}
+            className="space-y-3"
+          >
             <div>
-              <label htmlFor="private-staging-password">Password</label>
+              <label htmlFor="private-staging-code">6-digit sign-in code</label>
               <input
-                id="private-staging-password"
-                data-testid="private-staging-password"
-                type="password"
-                autoComplete="current-password"
+                id="private-staging-code"
+                data-testid="private-staging-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
                 required
-                value={password}
+                maxLength={6}
+                value={code}
                 disabled={busy}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => setCode(e.target.value)}
                 className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2"
               />
             </div>
-            <Button type="submit" data-testid="private-staging-submit" disabled={busy}>
-              Sign in for fictional testing
-            </Button>
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" data-testid="private-staging-verify" disabled={busy}>
+                Sign in with code
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                data-testid="private-staging-resend"
+                disabled={busy}
+                onClick={() => void requestCode()}
+              >
+                Send a new code
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setCode("");
+                  setCodeSent(false);
+                  setStatus("Sign in with your existing fictional tester account.");
+                }}
+              >
+                Use a different email
+              </Button>
+            </div>
           </form>
+        )}
+        {view === "signed-out" && (
+          <div className="mt-6 border-t border-border pt-5">
+            <Link
+              to="/conversation-preview"
+              className="font-medium text-primary underline"
+              data-testid="private-staging-unauthenticated-preview"
+            >
+              Test the conversation without an account
+            </Link>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Uses simulated replies and temporary in-browser fictional data only. No database
+              record, AI call or microphone connection.
+            </p>
+          </div>
         )}
         {view === "unavailable" && !signedOut.current && (
           <Button

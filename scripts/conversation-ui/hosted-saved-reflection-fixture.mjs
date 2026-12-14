@@ -1,5 +1,10 @@
 // Browser-only stand-ins for Auth and the owner-scoped rehearsal operation.
 // All state is in memory and resets with the isolated browser context.
+import { createElement } from "react";
+
+export const Link = ({ to, children, ...props }) =>
+  createElement("a", { href: to, ...props }, children);
+
 const owners = new Map([
   ["riley@example.invalid", "00000000-0000-4000-8000-000000000201"],
   ["sam@example.invalid", "00000000-0000-4000-8000-000000000202"],
@@ -19,6 +24,7 @@ const operations = [];
 const unexpected = [];
 let session = null;
 let sessionId = null;
+let requestedEmail = null;
 let deferOpen = false;
 let completeOpen;
 
@@ -42,14 +48,24 @@ export const supabase = {
       listeners.add(listener);
       return { data: { subscription: { unsubscribe: () => listeners.delete(listener) } } };
     },
-    async signInWithPassword({ email, password }) {
-      if (password !== "fixture-only") return { data: {}, error: { name: "InvalidCredentials" } };
+    async signInWithOtp({ email, options }) {
+      if (options?.shouldCreateUser !== false)
+        throw new Error("Expected existing-user-only sign-in");
+      requestedEmail = email;
+      return { data: {}, error: null };
+    },
+    async verifyOtp({ email, token, type }) {
+      if (type !== "email" || token !== "123456" || email !== requestedEmail) {
+        return { data: {}, error: { name: "InvalidCode" } };
+      }
+      requestedEmail = null;
       return signIn(email);
     },
     async signOut({ scope }) {
       if (scope !== "local") throw new Error("Expected a local sign-out");
       session = null;
       sessionId = null;
+      requestedEmail = null;
       for (const listener of listeners) listener("SIGNED_OUT", null);
       return { error: null };
     },
@@ -57,8 +73,12 @@ export const supabase = {
 };
 
 export async function runPrivateSavedReflection({ data, headers }) {
-  if (!session || Object.keys(data).length !== 1 ||
-      new Headers(headers).get("x-bfa-saved-session") !== sessionId) return forbidden();
+  if (
+    !session ||
+    Object.keys(data).length !== 1 ||
+    new Headers(headers).get("x-bfa-saved-session") !== sessionId
+  )
+    return forbidden();
   const owner = session.user.id;
   operations.push(data.action);
   switch (data.action) {
@@ -70,10 +90,14 @@ export async function runPrivateSavedReflection({ data, headers }) {
       savedOwners.add(owner);
       return { status: "saved" };
     case "open": {
-      const result = savedOwners.has(owner) ? { status: "opened", entry: sample } : { status: "absent" };
+      const result = savedOwners.has(owner)
+        ? { status: "opened", entry: sample }
+        : { status: "absent" };
       if (deferOpen) {
         deferOpen = false;
-        await new Promise((resolve) => { completeOpen = resolve; });
+        await new Promise((resolve) => {
+          completeOpen = resolve;
+        });
       }
       return result;
     }
@@ -99,12 +123,16 @@ export const runStagingOperation = forbidden;
 window.savedWalkthroughFixture = {
   operations,
   unexpected,
-  deferNextOpen() { deferOpen = true; },
+  deferNextOpen() {
+    deferOpen = true;
+  },
   hasPendingOpen: () => Boolean(completeOpen),
   resolveOpen() {
     const resolve = completeOpen;
     completeOpen = undefined;
     resolve();
   },
-  switchToOtherOwner() { signIn("sam@example.invalid"); },
+  switchToOtherOwner() {
+    signIn("sam@example.invalid");
+  },
 };

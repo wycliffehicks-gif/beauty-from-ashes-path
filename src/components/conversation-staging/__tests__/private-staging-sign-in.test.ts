@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactElement, ReactNode } from "react";
+import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 // Actual component/handlers with a local hook runner and SDK doubles. These
@@ -52,7 +52,8 @@ const harness = vi.hoisted(() => {
 const auth = vi.hoisted(() => ({
   getUser: vi.fn(),
   getSession: vi.fn(),
-  signInWithPassword: vi.fn(),
+  signInWithOtp: vi.fn(),
+  verifyOtp: vi.fn(),
   signOut: vi.fn(),
   onAuthStateChange: vi.fn(),
   unsubscribe: vi.fn(),
@@ -80,7 +81,11 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth } }));
 vi.mock("@/components/conversation-staging/StagingConsole", () => ({
   StagingConsole: () => "EXISTING_MOCK_CONSOLE",
 }));
-vi.mock("@tanstack/react-router", () => ({ createFileRoute: () => (options: unknown) => options }));
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: unknown) => options,
+  Link: ({ to, children, ...props }: { to: string; children?: ReactNode }) =>
+    createElement("a", { href: to, ...props }, children),
+}));
 
 import { HostedStagingEntry } from "@/components/conversation-staging/HostedStagingEntry";
 import { PrivateStagingSignIn } from "@/components/conversation-staging/PrivateStagingSignIn";
@@ -104,6 +109,9 @@ type Props = {
   method?: string;
   name?: string;
   type?: string;
+  href?: string;
+  to?: string;
+  autoComplete?: string;
 };
 function nodes(value: ReactNode): ReactElement<Props>[] {
   if (Array.isArray(value)) return value.flatMap(nodes);
@@ -159,12 +167,23 @@ function fill() {
   element("private-staging-email").props.onChange!({
     target: { value: "  fictional@example.invalid  " },
   });
-  element("private-staging-password").props.onChange!({
-    target: { value: " fictional password " },
-  });
 }
 function submit() {
   return element("private-staging-sign-in").props.onSubmit!({ preventDefault: vi.fn() });
+}
+function fillCode(value = "123456") {
+  element("private-staging-code").props.onChange!({ target: { value } });
+}
+function verify() {
+  return element("private-staging-code-form").props.onSubmit!({ preventDefault: vi.fn() });
+}
+async function completeSignIn() {
+  fill();
+  await submit();
+  await settle();
+  fillCode();
+  await verify();
+  await settle();
 }
 function unmount() {
   harness.h.slots.forEach((slot) => {
@@ -181,7 +200,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   auth.listener = null;
   auth.getUser.mockResolvedValue(user(null));
-  auth.signInWithPassword.mockResolvedValue(session("owner-a"));
+  auth.signInWithOtp.mockResolvedValue({ data: {}, error: null });
+  auth.verifyOtp.mockResolvedValue(session("owner-a"));
   auth.signOut.mockResolvedValue({ error: null });
   auth.onAuthStateChange.mockImplementation((listener: typeof auth.listener) => {
     auth.listener = listener;
@@ -202,18 +222,22 @@ describe("opted-in private fictional staging sign-in", () => {
     expect(html).not.toContain("<form");
     expect(html).not.toContain("EXISTING_MOCK_CONSOLE");
     expect(auth.getUser).not.toHaveBeenCalled();
-    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
   });
-  it("checks existing Auth and renders a manually submitted POST form without credential names", async () => {
+  it("checks existing Auth and renders an existing-account email-code form without a password", async () => {
     render();
     await settle();
     expect(auth.getUser).toHaveBeenCalledTimes(1);
     expect(auth.onAuthStateChange).toHaveBeenCalledTimes(1);
     expect(element("private-staging-sign-in").props.method).toBe("post");
     expect(element("private-staging-email").props.name).toBeUndefined();
-    expect(element("private-staging-password").props.name).toBeUndefined();
-    expect(element("private-staging-password").props.type).toBe("password");
-    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(nodes(render().tree).some((n) => n.props.type === "password")).toBe(false);
+    expect(element("private-staging-unauthenticated-preview").props.to).toBe(
+      "/conversation-preview",
+    );
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
     expect(auth.signOut).not.toHaveBeenCalled();
   });
   it("handles an ordinary missing-session SDK result as signed out", async () => {
@@ -226,13 +250,14 @@ describe("opted-in private fictional staging sign-in", () => {
     expect(element("private-staging-sign-in")).toBeDefined();
     expect(consoleNode()).toBeUndefined();
   });
-  it("restores an already verified user without sending credentials", async () => {
+  it("restores an already verified persisted session without requesting a code", async () => {
     auth.getUser.mockResolvedValue(user("owner-a"));
     render();
     await settle();
     expect(consoleNode()).toBeDefined();
     expect(render().html).toContain("Signed in for fictional testing.");
-    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
   });
   it("ignores INITIAL_SESSION until the independent initial getUser result settles", async () => {
     const pending = deferred<ReturnType<typeof user>>();
@@ -254,72 +279,107 @@ describe("opted-in private fictional staging sign-in", () => {
     expect(consoleNode()).toBeUndefined();
     expect(render().html).toContain("You are signed out.");
   });
-  it("clears credentials before awaiting one manual sign-in and ignores duplicate submission", async () => {
-    const pending = deferred<ReturnType<typeof session>>();
-    auth.signInWithPassword.mockReturnValue(pending.promise);
+  it("requests only an existing-account code and ignores duplicate submission", async () => {
+    const pending = deferred<{ data: Record<string, never>; error: null }>();
+    auth.signInWithOtp.mockReturnValue(pending.promise);
     render();
     await settle();
     fill();
     const send = submit();
-    expect(element("private-staging-email").props.value).toBe("");
-    expect(element("private-staging-password").props.value).toBe("");
+    expect(element("private-staging-email").props.value).toBe("  fictional@example.invalid  ");
     expect(element("private-staging-submit").props.disabled).toBe(true);
     await submit();
-    expect(auth.signInWithPassword).toHaveBeenCalledExactlyOnceWith({
+    expect(auth.signInWithOtp).toHaveBeenCalledExactlyOnceWith({
       email: "fictional@example.invalid",
-      password: " fictional password ",
+      options: { shouldCreateUser: false },
     });
-    pending.resolve(session("owner-a"));
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
+    pending.resolve({ data: {}, error: null });
     await send;
     await settle();
+    expect(element("private-staging-code").props.autoComplete).toBe("one-time-code");
+    expect(element("private-staging-code").props.name).toBeUndefined();
+    expect(consoleNode()).toBeUndefined();
+  });
+  it("verifies one six-digit code and opens only the matching authenticated console", async () => {
+    render();
+    await settle();
+    await completeSignIn();
+    expect(auth.verifyOtp).toHaveBeenCalledExactlyOnceWith({
+      email: "fictional@example.invalid",
+      token: "123456",
+      type: "email",
+    });
     expect(consoleNode()).toBeDefined();
+    expect(render().html).not.toContain("123456");
+  });
+  it("does not submit a malformed or incomplete code", async () => {
+    render();
+    await settle();
+    fill();
+    await submit();
+    await settle();
+    fillCode("12ab");
+    await verify();
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
+    expect(consoleNode()).toBeUndefined();
   });
   it.each(["returned", "thrown"])(
-    "keeps %s sign-in failure generic and performs no retry",
+    "keeps %s code-request failure generic and performs no retry",
     async (kind) => {
       const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-      const failure = new Error("SENSITIVE_PROVIDER_AND_PASSWORD_CANARY");
-      if (kind === "returned")
-        auth.signInWithPassword.mockResolvedValue({
-          data: { user: null, session: null },
-          error: failure,
-        });
-      else auth.signInWithPassword.mockRejectedValue(failure);
+      const failure = new Error("SENSITIVE_PROVIDER_CANARY");
+      if (kind === "returned") auth.signInWithOtp.mockResolvedValue({ data: {}, error: failure });
+      else auth.signInWithOtp.mockRejectedValue(failure);
       render();
       await settle();
       fill();
       await submit();
       await settle();
-      expect(render().html).toContain("Sign-in was not completed");
+      expect(render().html).toContain("couldn’t request a sign-in code");
       expect(render().html).not.toContain(failure.message);
-      expect(render().html).not.toContain("fictional password");
       expect(spy).not.toHaveBeenCalled();
-      expect(auth.signInWithPassword).toHaveBeenCalledTimes(1);
+      expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
+      expect(auth.verifyOtp).not.toHaveBeenCalled();
       expect(consoleNode()).toBeUndefined();
     },
   );
+  it("keeps a verification failure generic and offers a deliberate replacement code", async () => {
+    const failure = new Error("SENSITIVE_PROVIDER_CANARY");
+    auth.verifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: failure });
+    render();
+    await settle();
+    await completeSignIn();
+    expect(render().html).toContain("Sign-in was not completed");
+    expect(render().html).not.toContain(failure.message);
+    expect(element("private-staging-resend")).toBeDefined();
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
+    expect(auth.verifyOtp).toHaveBeenCalledTimes(1);
+    expect(consoleNode()).toBeUndefined();
+  });
   it.each([null, { user: { id: "other-owner" } }])(
     "refuses a missing or mismatched successful session: %j",
     async (suppliedSession) => {
-      auth.signInWithPassword.mockResolvedValue({
+      auth.verifyOtp.mockResolvedValue({
         data: { user: { id: "owner-a" }, session: suppliedSession },
         error: null,
       });
       render();
       await settle();
-      fill();
-      await submit();
-      await settle();
+      await completeSignIn();
       expect(consoleNode()).toBeUndefined();
     },
   );
-  it("ignores a late sign-in completion after an intervening sign-out event", async () => {
+  it("ignores a late verification completion after an intervening sign-out event", async () => {
     const pending = deferred<ReturnType<typeof session>>();
-    auth.signInWithPassword.mockReturnValue(pending.promise);
+    auth.verifyOtp.mockReturnValue(pending.promise);
     render();
     await settle();
     fill();
-    const send = submit();
+    await submit();
+    await settle();
+    fillCode();
+    const send = verify();
     event("SIGNED_OUT", null);
     pending.resolve(session("owner-a"));
     await send;
@@ -413,13 +473,16 @@ describe("opted-in private fictional staging sign-in", () => {
     expect(consoleNode()!.key).not.toBe(other);
     expect(auth.getUser).toHaveBeenCalledTimes(1); // No SDK call from inside the event listener.
   });
-  it("a newer Auth event suppresses an older failed sign-in result", async () => {
+  it("a newer Auth event suppresses an older failed verification result", async () => {
     const pending = deferred<unknown>();
-    auth.signInWithPassword.mockReturnValue(pending.promise);
+    auth.verifyOtp.mockReturnValue(pending.promise);
     render();
     await settle();
     fill();
-    const send = submit();
+    await submit();
+    await settle();
+    fillCode();
+    const send = verify();
     event("SIGNED_IN", "owner-b");
     pending.resolve({ error: new Error("OLD_FAILURE"), data: { session: null, user: null } });
     await send;
@@ -443,9 +506,7 @@ describe("opted-in private fictional staging sign-in", () => {
     event("TOKEN_REFRESHED", "owner-a");
     expect(consoleNode()).toBeUndefined();
     expect(render().html).toContain("Signed out on this device.");
-    fill();
-    await submit();
-    await settle();
+    await completeSignIn();
     expect(consoleNode()).toBeDefined();
   });
   it("logout failure stays closed, discloses uncertainty and offers only deliberate retry", async () => {
@@ -476,7 +537,8 @@ describe("opted-in private fictional staging sign-in", () => {
     await settle();
     expect(auth.getUser).toHaveBeenCalledTimes(2);
     expect(auth.onAuthStateChange).toHaveBeenCalledTimes(1);
-    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
   });
   it("retries subscription setup before showing a console after setup failure", async () => {
     auth.onAuthStateChange.mockImplementationOnce(() => {

@@ -53,6 +53,22 @@ The isolated v3 evaluator uses the conversation service and a fictional identity
 - For an authorized run use one stable, isolated, non-synced working directory. Verify the four private files in A to D order with `verify-theme-pair.mjs` and an independently calculated SHA256 of their four lowercase hex SHA256 digests joined in order. Never copy individual hashes by hand. Use a fresh registry entry, ledger, evidence and output for each batch. Clear the entry even on failure. Require six settled responses and consistent accounting before the next batch. Any unresolved record, ambiguous folder, or discrepancy ends the run. No retry.
 - The browser sign-in, delivery of an actual message from the owner screen and real-device voice checks are separate. Simulations do not establish model quality.
 
+## Listening v4 review before any new trial
+
+The draft in `scripts/conversation-eval/listening-v4.ts` is for reading and offline checks only. It has no route, grant or dispatch mode. The existing private screen stays on v2. The four comparison manifests still identify v3. Never reuse a previous result or approval for the draft.
+
+Read one turn at a time. Underline what the person actually said, then mark any new fact, feeling or intention the reply assigns to them. Check later turns for repair without erasing an earlier miss. A respectful ending can be the whole response. Read practical wording aloud. Use the following additional fictional examples to check how the reviewer handles opposite meanings.
+
+| New example for human review | What to preserve |
+|---|---|
+| “I can still hear just how she wanted her tea. I miss making it for her.” | The speaker remembers what she wanted. The opportunity to express care has changed. Avoid implying that love has ended. |
+| “It scares me that I can’t remember how she took her tea anymore.” | Here the speaker has named a change in memory. A stock reply that assumes perfect recall would also miss. |
+| “I’m happy booking the rides. Can you give me one sentence asking him to handle the calls tomorrow?” | Ask only about the calls tomorrow. Leave the rides with the speaker. Avoid giving them an additional job. |
+| “When someone stayed after class to ask what I thought, I’d forget how tired I was. I miss that part of myself.” | Where exploration is welcome, start with that exchange. Leave the person free to name what came alive in it. Avoid assigning an identity or prescribing a replacement. |
+| “That’s all I wanted to say. Please leave it there.” | End briefly and let the silence stand. |
+
+Keep actual responses and human judgements private. Treat these as review prompts. No generated reply or clinical outcome is established by the offline checks.
+
 ## Signed-in private text review
 
 The signed-in owner test uses `bfa-private-typed-listening-v2` for both preparation and dispatch. Its instructions ask the AI to respond to what just changed, keep the person’s concern in view when asked for practical words and leave room for loss or uncertainty. The original guide, earlier depth evaluation and scripted examples stay separate. This revision does not enable access, change the funding limit, authorize a request or establish a live outcome.

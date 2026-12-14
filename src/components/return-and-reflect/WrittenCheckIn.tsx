@@ -9,7 +9,7 @@ type Step = "start" | "choices" | "reading" | "closing";
 
 function OptionalScripture({ path }: { path: PracticePath }) {
   return (
-    <details className="space-y-3 rounded-lg border border-border p-4">
+    <details className="bfa-copy space-y-3 rounded-lg border border-border p-4">
       <summary className="bfa-copy cursor-pointer font-medium">Optional Scripture and reflection</summary>
       <p>{path.summary}</p>
       {path.scripture && (
@@ -82,25 +82,26 @@ export function WrittenCheckIn({ showSpiritual, children }: { showSpiritual: boo
           <p className="bfa-copy-support">
             Choose one word that comes close. The app uses your choices for this visit only.
           </p>
-          <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2">
+          <fieldset className="return-choices">
             <legend className="sr-only">What feels most present today?</legend>
             {feelings.map((item) => (
               <label className="bfa-journey-choice cursor-pointer has-checked:border-primary" key={item}>
                 <input type="radio" name="today-feeling" autoComplete="off" className="mt-1 size-5 shrink-0 accent-primary"
                   checked={feeling === item} onChange={() => setFeeling(item)} />
-                {item}
+                <span>{item}</span>
               </label>
             ))}
           </fieldset>
-          <label className="bfa-copy block">
-            What might help today? (optional)
-            <select className="mt-2 block min-h-12 w-full min-w-0 rounded-lg border border-border bg-background px-2"
-              autoComplete="off" value={preference ?? ""}
-              onChange={(event) => setPreference(preferences.find((p) => p === event.target.value) ?? null)}>
-              <option value="">No preference</option>
-              {preferences.map((item) => <option key={item}>{item}</option>)}
-            </select>
-          </label>
+          <fieldset className="return-choices">
+            <legend className="bfa-copy mb-2">What might help today? (optional)</legend>
+            {[null, ...preferences].map((item) => (
+              <label className="bfa-journey-choice cursor-pointer has-checked:border-primary" key={item ?? "none"}>
+                <input type="radio" name="today-support" autoComplete="off" className="mt-1 size-5 shrink-0 accent-primary"
+                  checked={preference === item} onChange={() => setPreference(item)} />
+                <span>{item ?? "No preference"}</span>
+              </label>
+            ))}
+          </fieldset>
           <button type="button" className="btn-primary-journey" disabled={!feeling} onClick={() => setStep("reading")}>
             Read my reflection
           </button>
@@ -121,7 +122,7 @@ export function WrittenCheckIn({ showSpiritual, children }: { showSpiritual: boo
           {/* Uncontrolled and unmounted on exit. The app never reads the value. */}
           <label className="bfa-copy block">
             A private note (optional)
-            <textarea className="mt-2 block w-full rounded-lg border border-border bg-background p-3"
+            <textarea className="mt-2 block w-full min-w-0 max-w-full rounded-lg border border-[var(--bfa-control-border)] bg-background p-3"
               aria-describedby="visit-prompt visit-privacy" rows={3} autoComplete="off" spellCheck={false} />
           </label>
           {visit.spiritual && <OptionalScripture path={visit.spiritual} />}
@@ -133,7 +134,7 @@ export function WrittenCheckIn({ showSpiritual, children }: { showSpiritual: boo
           {visit.practice && (
             <p className="bfa-copy-support">
               If you’d like a practice, you can open{" "}
-              <Link to="/practice/$id" params={{ id: visit.practice.id }} className="text-link">{visit.practice.title}</Link>.
+              <Link to="/practice/$id" params={{ id: visit.practice.id }} className="text-primary underline underline-offset-4">{visit.practice.title}</Link>.
               Opening it ends this check-in.
             </p>
           )}

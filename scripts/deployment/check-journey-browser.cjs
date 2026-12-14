@@ -393,16 +393,96 @@ async function openWrittenVisit(page, feeling, preference) {
   const read = visitButton(page, "Read my reflection");
   await read.waitFor();
   assert.equal(await read.isDisabled(), true);
-  assert.equal(await page.locator("input:checked").count(), 0);
-  const choose = page.getByRole("combobox", { name: /What might help today/ });
-  assert.equal(await choose.inputValue(), "");
+  assert.equal(await page.locator('input[name="today-feeling"]:checked').count(), 0);
+  const choose = page.getByRole("group", { name: /What might help today/ });
+  assert.ok(await choose.getByRole("radio", { name: "No preference" }).isChecked());
   await page.getByRole("radio", { name: feeling, exact: true }).check();
-  if (preference) await choose.selectOption({ label: preference });
+  if (preference) await choose.getByRole("radio", { name: preference, exact: true }).check();
   await read.press("Enter");
   await privateNote(page).waitFor();
   await page.waitForFunction(() => document.activeElement?.id === "check-in-title");
   assert.equal(await privateNote(page).inputValue(), "");
   assert.equal(page.url(), returnPath);
+}
+
+// Use the completed pilot's context. No stored answers, account or device
+// settings are injected into the page. Only this tab's font size changes.
+async function checkNarrowVisit(context) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  try {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+    const session = await context.newCDPSession(page);
+    await session.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+    await page.goto(origin, { waitUntil: "networkidle" });
+    await returnLink(page).press("Enter");
+    await page.waitForURL(returnPath);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "32px");
+
+    // Do not focus or scroll the target using Playwright. Exercise browser tab
+    // order, radio arrows, activation and the app's own focus restoration.
+    async function focused(locator, label) {
+      await locator.and(page.locator(":focus")).waitFor();
+      const issues = await locator.evaluate((el) => {
+        const errors = [];
+        const root = document.documentElement;
+        if (root.scrollWidth > root.clientWidth) errors.push("horizontal scrolling");
+        const box = el.getBoundingClientRect();
+        if (box.left < -1 || box.right > root.clientWidth + 1 || box.bottom <= 0 || box.top >= root.clientHeight) {
+          errors.push("focus outside viewport");
+        }
+        const style = getComputedStyle(el);
+        if (style.outlineStyle === "none" || !parseFloat(style.outlineWidth)) errors.push("missing focus outline");
+        for (const control of document.querySelectorAll("main button, main label, main a, main legend")) {
+          if (control.classList.contains("sr-only")) continue;
+          if (control.clientWidth && control.scrollWidth > control.clientWidth + 1) {
+            errors.push("clipped " + control.textContent.trim().slice(0, 32));
+          }
+        }
+        return errors;
+      });
+      assert.deepEqual(issues, [], label + ": " + issues.join(", "));
+    }
+    const role = (type, name) => page.getByRole(type, { name, exact: true });
+    async function press(key, type, name) {
+      await page.keyboard.press(key);
+      await focused(role(type, name), name);
+    }
+    await focused(role("heading", "Return and Reflect"), "entry");
+    await press("Tab", "button", "Start a check-in");
+    await press("Enter", "heading", "What feels most present today?");
+    await press("Tab", "radio", "Anxious");
+    for (const name of ["Low", "Lonely", "Tired", "Grieving"]) await press("ArrowDown", "radio", name);
+    await press("Tab", "radio", "No preference");
+    for (const name of ["Understanding", "Steadiness", "Room for a feeling"]) await press("ArrowDown", "radio", name);
+    assert.ok(await role("radio", "Room for a feeling").isChecked());
+    await press("Tab", "button", "Read my reflection");
+    await press("Enter", "heading", "A reading for today");
+    await press("Tab", "textbox", "A private note (optional)");
+    await page.keyboard.insertText(note);
+    await press("Tab", "button", "Continue");
+    await press("Tab", "button", "Change choices");
+    await press("Shift+Tab", "button", "Continue");
+    await press("Enter", "heading", "Before you go");
+    assert.equal(await privateNote(page).count(), 0);
+    await press("Tab", "link", "Lament");
+    await press("Tab", "button", "Download reading");
+    await press("Tab", "button", "Finish check-in");
+    await press("Enter", "button", "Start a check-in");
+    await press("Enter", "heading", "What feels most present today?");
+    await press("Tab", "radio", "Anxious");
+    await press("Tab", "radio", "No preference");
+    await press("Tab", "button", "Leave check-in");
+    await press("Tab", "link", "Back to your journey");
+    await press("Tab", "link", "Support & Safety");
+    await press("Shift+Tab", "link", "Back to your journey");
+    await press("Shift+Tab", "button", "Leave check-in");
+    await press("Enter", "button", "Start a check-in");
+    console.log("Passed 320px Return and Reflect with doubled default text, forced colours and keyboard only");
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkWrittenVisit(page) {
@@ -484,6 +564,7 @@ async function checkWrittenVisit(page) {
     await privateNote(page).fill(note);
     await toggle.click();
     await startCheckIn(page).waitFor();
+    await page.locator("main h1:focus").waitFor();
     assert.equal(await privateNote(page).count(), 0);
     assert.equal(await faith.count(), 0);
     await exercise.getByText("Holding Two Truths", { exact: true }).waitFor();
@@ -564,6 +645,7 @@ async function checkPilotReturn(page, readings) {
   await reread(1);
 
   await checkWrittenVisit(page);
+  await checkNarrowVisit(page.context());
   await openWrittenVisit(page, "Stuck", "A next step");
   await privateNote(page).fill(note);
   // The browser dispatches real storage events to the open return view when another tab changes access.
@@ -572,6 +654,7 @@ async function checkPilotReturn(page, readings) {
     await otherTab.goto(origin + "/support");
     await otherTab.evaluate(() => localStorage.removeItem("bfa.entitlement.v1"));
     await expectReturnUnavailable(page);
+    await page.locator("main h1:focus").waitFor();
     await otherTab.evaluate(() => localStorage.setItem("bfa.entitlement.v1",
       JSON.stringify({ unlocked: true, source: "purchase" })));
     await page.reload();

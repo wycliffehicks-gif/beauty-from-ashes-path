@@ -599,6 +599,70 @@ async function checkIncompleteReturn(page) {
   await page.getByTestId(rowId(1)).waitFor();
 }
 
+async function checkFreeTyping(context) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  try {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(origin + "/conversation-preview");
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const entry = button("Try free typing");
+    await entry.waitFor();
+    await page.waitForLoadState("networkidle");
+    const storage = () => page.evaluate(() => [{ ...localStorage }, { ...sessionStorage }]);
+    const before = await storage();
+    const calls = [];
+    page.on("request", (request) => {
+      if (["fetch", "xhr"].includes(request.resourceType())) calls.push(request.method());
+    });
+    const input = page.getByRole("textbox", { name: "Fictional message" });
+    const log = page.getByRole("log", { name: "Test conversation" });
+    const send = button("Send test message");
+    const start = button("Start typing");
+    const stop = button("Stop and clear");
+    await entry.press("Enter");
+    await page.getByText(/No AI or microphone is connected/).waitFor();
+    assert.equal(await input.count(), 0);
+    await start.press("Enter");
+    await input.waitFor();
+    assert.ok(await input.evaluate((node) => document.activeElement === node));
+    await input.fill("a".repeat(4001));
+    await send.click();
+    await page.getByRole("alert").waitFor();
+    assert.equal(await log.innerText(), "");
+    await input.fill("I came home yesterday and couldn't talk to anyone.");
+    await send.press("Enter");
+    await log.getByText(/first message/).waitFor();
+    assert.doesNotMatch(await log.innerText(), /angry/);
+    await input.fill("An ordinary Tuesday. The kettle clicked off.");
+    await send.press("Enter");
+    await log.getByText(/1 earlier message/).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await input.fill("Discard this pending message");
+    await send.click();
+    await stop.click();
+    await start.click();
+    await input.fill("Another beginning.");
+    await send.click();
+    await log.getByText(/first message/).waitFor();
+    assert.doesNotMatch(await log.innerText(), /Tuesday|Discard this|came home|earlier message/);
+    await input.fill("Unsent fictional draft");
+    await button("Back to preview").click();
+    await entry.waitFor();
+    assert.ok(await entry.evaluate((node) => document.activeElement === node));
+    await entry.click();
+    await start.click();
+    assert.equal(await input.inputValue(), "");
+    assert.equal(await log.innerText(), "");
+    await stop.click();
+    assert.deepEqual(await storage(), before);
+    assert.deepEqual(calls, [], "free typing stays inside this tab");
+    console.log("Passed free typing, history counts, pending stop, clean restart and exit without sending");
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkOptionalFeedback(context) {
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -728,6 +792,7 @@ async function checkPilotReturn(page, readings) {
   await checkWrittenVisit(page);
   await checkNarrowVisit(page.context());
   await checkOptionalFeedback(page.context());
+  await checkFreeTyping(page.context());
   await openWrittenVisit(page, "Stuck", "A next step");
   await privateNote(page).fill(note);
   // The browser dispatches real storage events to the open return view when another tab changes access.

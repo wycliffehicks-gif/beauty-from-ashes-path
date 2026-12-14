@@ -43,6 +43,7 @@ import type {
 import { MockVoiceLifecycle, type VoiceOrigin } from "./mock-voice";
 import { sha256HexSync } from "./sha256-sync";
 import { resolveFixtureCase, type FixtureCase } from "./semantic-fixtures";
+import { DEPTH_POLICY_BLOCK, DEPTH_POLICY_IDENTITY, DEPTH_POLICY_SHA256 } from "./depth-policy";
 
 export const PREVIEW_FIXTURE_OWNER_ID = "developer-preview-fixture-owner";
 export const DEFAULT_MAX_HISTORY_EVENTS = 60;
@@ -155,6 +156,8 @@ export type TurnStage =
   | "before-commit";
 
 export interface ConversationServiceOptions {
+  /** Construction only. Isolated text rehearsal and approved evaluation, never a client grant. */
+  readonly freeTyping?: boolean;
   /** Server adapter only: derived from revalidated auth, never client owner input. */
   readonly verifiedOwnerId?: string;
   readonly provider?: ConversationProvider;
@@ -234,6 +237,7 @@ export class ConversationService {
   private counter = 0;
   private traceSeq = 0;
   private readonly provider: ConversationProvider;
+  private readonly freeTyping: boolean;
   private readonly allowTestSources: boolean;
   private readonly passageSourceKeys: readonly string[];
   private readonly maxHistoryEvents: number;
@@ -248,6 +252,10 @@ export class ConversationService {
   private readonly claimedTurns = new Set<string>();
 
   constructor(options: ConversationServiceOptions = {}) {
+    this.freeTyping = options.freeTyping === true;
+    if (this.freeTyping && (!options.provider || options.allowTestSources || options.passageSourceKeys)) {
+      throw new Error("Unavailable");
+    }
     this.ownerId = options.verifiedOwnerId ?? PREVIEW_FIXTURE_OWNER_ID;
     this.provider = options.provider ?? createMockProvider({ delayMs: 350 });
     this.allowTestSources = options.allowTestSources === true;
@@ -270,6 +278,7 @@ export class ConversationService {
 
   /** Detached authority for server sealing; tickets/controllers/voice are never restored. */
   exportAuthority(storeId: string) {
+    if (this.freeTyping) throw new Error("Unavailable");
     const record = this.threads.get(storeId);
     if (!record) throw new Error("Unavailable");
     const { controllers: _controllers, grantByTurn, ...plain } = record;
@@ -279,6 +288,7 @@ export class ConversationService {
 
   /** Only a server-authenticated sealed snapshot may reach this internal hook. */
   restoreAuthority(state: ReturnType<ConversationService["exportAuthority"]>, storeId: string): void {
+    if (this.freeTyping) throw new Error("Unavailable");
     if (state.version !== 1 || state.record.ownerId !== this.ownerId || state.record.storeId !== storeId ||
       state.record.threadId !== `bfa-thread-${storeId}`) throw new Error("Unavailable");
     const events = new Map(state.record.events.map(e => [e.eventId, e]));
@@ -313,6 +323,7 @@ export class ConversationService {
   // --- thread lifecycle -------------------------------------------------------
 
   ensureThread(storeId: string, preferenceOn: boolean): void {
+    if (this.freeTyping && preferenceOn !== false) throw new Error("Unavailable");
     if (this.threads.has(storeId)) return;
     this.threads.set(storeId, {
       storeId,
@@ -365,6 +376,7 @@ export class ConversationService {
   }
 
   setPreference(storeId: string, on: boolean): void {
+    if (this.freeTyping) throw new Error("Unavailable");
     const record = this.threads.get(storeId);
     if (!record) return;
     this.cancelThread(storeId, "preference-change");
@@ -391,6 +403,7 @@ export class ConversationService {
   }
 
   saveThread(storeId: string): void {
+    if (this.freeTyping) throw new Error("Unavailable");
     const record = this.threads.get(storeId);
     if (!record) return;
     record.saved = {
@@ -484,6 +497,12 @@ export class ConversationService {
   ): string {
     const record = this.threads.get(storeId);
     if (!record) throw new Error("Unavailable");
+    // A pending, cancelled or failed turn must never become history in the next
+    // request. Start fresh after any unacknowledged message in this mode.
+    if (this.freeTyping && (voiceOrigin !== null || !text.trim() ||
+      (record.events.length > 0 && record.events.at(-1)?.role !== "assistant"))) {
+      throw new Error("Unavailable");
+    }
     const turnId = `bfa-turn-e${this.epoch}-${this.nextId("t")}`;
     const event: ThreadEvent = {
       eventId: this.nextId("evt"),
@@ -495,7 +514,7 @@ export class ConversationService {
       status: "delivered",
     };
     record.events.push(event);
-    const fixture = resolveFixtureCase(text);
+    const fixture = this.freeTyping ? null : resolveFixtureCase(text);
     const before = record.restrictions.length;
     const next = new Set(record.restrictions);
     for (const d of fixture?.derivations ?? []) {
@@ -544,6 +563,7 @@ export class ConversationService {
   }
 
   recordSharedTeaching(storeId: string, messageId: string, sourceKey: string, exactText: string): void {
+    if (this.freeTyping) throw new Error("Unavailable");
     const record = this.threads.get(storeId);
     if (!record) return;
     record.events.push({
@@ -561,6 +581,7 @@ export class ConversationService {
 
   /** Server-confirmed exact selection only; never registry/system authority. */
   recordSharedExcerpt(storeId: string, messageId: string, exactText: string, sourceRevision: string, previewedAtIso: string): void {
+    if (this.freeTyping) throw new Error("Unavailable");
     const record = this.threads.get(storeId);
     if (!record) throw new Error('Unavailable');
     const eventId = this.nextId('evt');
@@ -810,9 +831,9 @@ export class ConversationService {
 
     const request: ConversationProviderRequest = deepFreezeDetached({
       requestId: this.nextId("req"),
-      policyIdentity: CONVERSATION_POLICY_IDENTITY,
-      policySha256: CONVERSATION_POLICY_BLOCK_SHA256,
-      policyBody: CONVERSATION_POLICY_BLOCK,
+      policyIdentity: this.freeTyping ? DEPTH_POLICY_IDENTITY : CONVERSATION_POLICY_IDENTITY,
+      policySha256: this.freeTyping ? DEPTH_POLICY_SHA256 : CONVERSATION_POLICY_BLOCK_SHA256,
+      policyBody: this.freeTyping ? DEPTH_POLICY_BLOCK : CONVERSATION_POLICY_BLOCK,
       context: assembled.context,
       history,
       effective,
@@ -954,6 +975,7 @@ export class ConversationService {
 
   /** Start a mock voice session owned by this thread (new identity each time). */
   startVoice(storeId: string): string | null {
+    if (this.freeTyping) return null;
     const record = this.threads.get(storeId);
     if (!record) return null;
     return this.voice.start(record.threadId);

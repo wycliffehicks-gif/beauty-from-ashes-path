@@ -1,0 +1,65 @@
+{
+  "manifestVersion": "bfa-listening-v3-eval-manifest-v1",
+  "label": "BFA private listening v3 T05 and T06",
+  "approval": null,
+  "expiresAtIso": null,
+  "provider": {
+    "name": "openai-direct",
+    "model": "gpt-6-luna",
+    "reasoningEffort": "none",
+    "serviceTier": "default"
+  },
+  "policySha256": "8a19edae27accfe0fbe9983ac1f052e946971eeac5ad1ef16e0c354d1f55aff6",
+  "sourceSnapshotSha256": "74b53578be20ccfe8d92797d92cce79dca16a016ac793733aea1eaed3e32c3d1",
+  "cases": [
+    {
+      "caseId": "T05",
+      "turns": [
+        "I still wake up early to make breakfast for my uncle. He died in January.",
+        "Those mornings meant a lot to me. I liked getting the pancakes just right.",
+        "No advice, please. I just wanted to say that out loud."
+      ]
+    },
+    {
+      "caseId": "T06",
+      "turns": [
+        "I keep having to set up for choir rehearsals.",
+        "Actually, everyone sets up. What wears me out is assigning each person a job.",
+        "Give me one sentence asking a friend to coordinate the setup next month."
+      ]
+    }
+  ],
+  "limits": {
+    "maxOutputTokens": 512,
+    "deadlineMs": 20000,
+    "maxDispatchAttempts": 6,
+    "maxUsdMicros": 15000,
+    "maxInputBytes": 12000
+  },
+  "rules": {
+    "noRetry": true,
+    "noFallback": true,
+    "freshThreadPerCase": true,
+    "spiritualPreference": "off"
+  },
+  "priceBasis": {
+    "source": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+    "retrievedOn": "2026-12-14",
+    "model": "gpt-6-luna",
+    "tier": "default",
+    "inputPerMillionUsdMicros": 100000,
+    "cachedInputPerMillionUsdMicros": 10000,
+    "cacheWritePerMillionUsdMicros": 125000,
+    "outputPerMillionUsdMicros": 500000
+  },
+  "accounting": {
+    "ledgerPath": "artifacts/conversation-eval/comparison-c/ledger.json",
+    "evidenceDir": "artifacts/conversation-eval/comparison-c/evidence"
+  },
+  "stopConditions": [
+    "Any model, tier or usage mismatch stops the run with the reservation retained.",
+    "Any refusal, incomplete, malformed or oversize response stops the run.",
+    "Any ledger refusal (lock, corruption, conflict, limit) stops the run.",
+    "No more than six dispatches in this batch, with no retries or fallback models."
+  ]
+}

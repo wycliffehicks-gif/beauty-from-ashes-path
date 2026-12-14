@@ -16,6 +16,7 @@ import {
   type PriceBasis,
 } from "./pricing";
 import { THEME_CATALOG, THEME_MANIFEST_VERSION, THEME_PRICE_BASIS } from "./theme-catalog";
+import { COMPARISON_CATALOG, COMPARISON_MANIFEST_VERSION } from "./comparison-catalog";
 import priceSnapshot from "./price-snapshot.json";
 
 export const EVAL_MANIFEST_VERSION = "bfa-conversation-eval-manifest-v1";
@@ -136,8 +137,20 @@ export const ThemeManifestSchema = EvalManifestSchema.extend({
   }).strict(),
 }).strict();
 
+// A separate version keeps the v2 catalog and approvals unchanged. Each
+// comparison still fits the same two-thread, six-attempt, 15,000 micro-USD cap.
+export const ComparisonManifestSchema = ThemeManifestSchema.extend({
+  manifestVersion: z.literal(COMPARISON_MANIFEST_VERSION),
+  cases: z.union([
+    z.tuple([theme("T01"), theme("T02")]),
+    z.tuple([theme("T03"), theme("T04")]),
+    z.tuple([theme("T05"), theme("T06")]),
+    z.tuple([theme("T07"), theme("T08")]),
+  ]),
+}).strict();
+
 const SupportedManifest = z.discriminatedUnion("manifestVersion", [
-  EvalManifestSchema, DepthManifestSchema, ThemeManifestSchema,
+  EvalManifestSchema, DepthManifestSchema, ThemeManifestSchema, ComparisonManifestSchema,
 ]);
 // Existing callers construct and edit the original catalog only.
 export type EvalManifest = z.infer<typeof EvalManifestSchema>;
@@ -235,8 +248,10 @@ export function validateEvalManifest(
   const manifest = parsed.data;
   const depth = manifest.manifestVersion === DEPTH_MANIFEST_VERSION;
   const themes = manifest.manifestVersion === THEME_MANIFEST_VERSION;
-  const catalog = themes ? THEME_CATALOG : depth ? DEPTH_CATALOG : EVAL_CATALOG;
-  const trustedPrices = themes ? THEME_PRICE_BASIS : depth ? DEPTH_PRICE_BASIS : TRUSTED_PRICE_SNAPSHOT;
+  const comparison = manifest.manifestVersion === COMPARISON_MANIFEST_VERSION;
+  const catalog: readonly { caseId: string; turns: readonly string[] }[] =
+    comparison ? COMPARISON_CATALOG : themes ? THEME_CATALOG : depth ? DEPTH_CATALOG : EVAL_CATALOG;
+  const trustedPrices = (themes || comparison) ? THEME_PRICE_BASIS : depth ? DEPTH_PRICE_BASIS : TRUSTED_PRICE_SNAPSHOT;
 
   const seen = new Set<string>();
   let turns = 0;

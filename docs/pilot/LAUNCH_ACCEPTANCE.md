@@ -42,6 +42,17 @@ The [four areas of interpersonal psychotherapy](https://interpersonalpsychothera
 
 For early usability feedback, an adult can try an invented situation without disclosing a personal history. Include an unscripted fictional example too. Ask which detail mattered, what the app missed or assumed, and whether changing direction or stopping felt easy. Use only the participant flow once the invitation, privacy, consent and safety checks below are complete. Keep the owner console separate.
 
+## Comparing the revised listening instructions
+
+The isolated v3 evaluator uses the conversation service and a fictional identity. It has no signed-in route. It cannot restore or save a conversation, accept shared writing, or enable spiritual content. The private owner screen stays on v2. Keep the two sets of results separate.
+
+- A and B replay the four original situations, in the same order, with new threads. Check whether the response preserves the value of giving care, offers exactly one usable sentence, makes room for identity beyond a role, and ends when asked.
+- C and D test those skills in four other situations. Listen for the pleasure of preparing breakfast for someone, the correction about coordinating a group, a move that changes how others see the speaker, and a wish to sit quietly without more questions.
+- Read each exchange in order. Record what the latest reply added, its exact wording and any unsupported assumption. Compare A and B to the earlier v2 responses. Keep C and D as separate observations, since they have no live baseline. A longer response or a question is not automatically better. Keep all replies and judgments private.
+- Keep all four `comparison-*-draft.json` files unapproved. Validate each offline. One batch contains two three-message conversations, with a limit of six dispatches and US$0.015. No real use without fresh approval for the full scope. Reject changed input and expired or mismatched approvals.
+- For an authorized run use one stable, isolated, non-synced working directory. Verify the four private files in A to D order with `verify-theme-pair.mjs` and an independently calculated SHA256 of their four lowercase hex SHA256 digests joined in order. Never copy individual hashes by hand. Use a fresh registry entry, ledger, evidence and output for each batch. Clear the entry even on failure. Require six settled responses and consistent accounting before the next batch. Any unresolved record, ambiguous folder, or discrepancy ends the run. No retry.
+- The browser sign-in, delivery of an actual message from the owner screen and real-device voice checks are separate. Simulations do not establish model quality.
+
 ## Signed-in private text review
 
 The signed-in owner test uses `bfa-private-typed-listening-v2` for both preparation and dispatch. Its instructions ask the AI to respond to what just changed, keep the person’s concern in view when asked for practical words and leave room for loss or uncertainty. The original guide, earlier depth evaluation and scripted examples stay separate. This revision does not enable access, change the funding limit, authorize a request or establish a live outcome.

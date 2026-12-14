@@ -239,6 +239,9 @@ function JourneyHome() {
         <p className="bfa-copy-support pt-1 text-muted-foreground">
           Nothing here is timed, scored or compared.
         </p>
+        <Link to="/pilot-feedback" className="bfa-copy-support inline-flex min-h-[44px] items-center text-primary underline underline-offset-4">
+          Share pilot feedback (optional)
+        </Link>
       </div>
     </section>
   );

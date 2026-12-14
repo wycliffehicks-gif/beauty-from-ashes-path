@@ -139,6 +139,9 @@ function ReturnVisit({ progress, showSpiritual }: { progress: JourneyProgress; s
           </article>
         )}
       </section>
+      <Link to="/pilot-feedback" className="bfa-copy-support inline-flex min-h-[44px] items-center text-primary underline underline-offset-4">
+        Share pilot feedback (optional)
+      </Link>
     </>
   );
 }

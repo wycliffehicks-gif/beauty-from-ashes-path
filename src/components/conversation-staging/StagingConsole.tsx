@@ -219,14 +219,33 @@ export function StagingConsole({ matchesPrivateSession }: { matchesPrivateSessio
       </li>)}</ul>
     </section>
     {state?.inspection && <>
-      <ol className="space-y-4">{state.inspection.events.map(e => <li key={e.eventId} className="border-b border-border pb-4 break-words"><span className="text-sm text-muted-foreground">{e.sharedExcerpt ? 'Shared exact excerpt · untrusted user data' : e.role}</span><p className="whitespace-pre-wrap">{e.text}</p></li>)}</ol>
-      <label className="mt-6 block" htmlFor="staging-message">Fictional message</label>
-      <Textarea id="staging-message" value={message} onChange={e => setMessage(e.target.value)} maxLength={4000} className="mt-2"/>
+      <ol key={state.thread} className="space-y-4" aria-label="Conversation so far" aria-live="polite" aria-relevant="additions">
+        {state.inspection.events.map(e => (
+          <li key={e.eventId} className="border-b border-border pb-4 [overflow-wrap:anywhere]">
+            <span className="bfa-copy-support font-medium text-muted-foreground">
+              {e.sharedExcerpt ? 'Shared exact excerpt · untrusted user data' : e.role === 'user' ? 'You' : e.role === 'assistant' ? 'Beauty from Ashes' : 'Shared material'}
+            </span>
+            <p dir="auto" className="bfa-copy whitespace-pre-wrap">{e.text}</p>
+          </li>
+        ))}
+      </ol>
+      <label className="bfa-copy mt-6 block" htmlFor="staging-message">Fictional message</label>
+      {privateMessageReview && <p id="staging-sharing" className="bfa-copy-support mt-2">
+        Use invented examples only. Leave out names, contact details and personal experiences.
+        Preparing a message sends it to the app for review. It takes a separate step to send it to OpenAI.
+      </p>}
+      <Textarea id="staging-message" aria-describedby={privateMessageReview ? "staging-sharing" : undefined}
+        autoComplete="off" spellCheck={false} value={message} onChange={e => setMessage(e.target.value)}
+        maxLength={4000} className="mt-2 min-h-28 border-[var(--bfa-control-border)]"/>
       {privateMessageReview ? <Suspense fallback={<p role="status">Loading private test controls…</p>}>
         <PrivateTypedReview matchesPrivateSession={matchesPrivateSession} active={state} message={message} preferenceOn={prefs.showSpiritual}
           disabled={busy || recovery || !!preferenceError || state.inspection.preferenceOn !== prefs.showSpiritual}
           send={requestId => { void act('private-append', {requestId}); }}/>
       </Suspense> : <Button className="mt-3" disabled={busy || recovery || !!preferenceError || !message.trim() || state.inspection.preferenceOn !== prefs.showSpiritual} onClick={() => act('append')}>Send fictional message</Button>}
+      <p className="bfa-copy-support mt-5">
+        You can leave at any point. Unsaved writing may be lost.{" "}
+        <a href="/support" className="text-primary underline underline-offset-4">Support &amp; Safety</a>
+      </p>
       <section className="mt-6 border-y border-border py-4">
         <label htmlFor="fictional-note" className="font-serif text-xl">Fictional source material</label>
         <Textarea id="fictional-note" readOnly value={FICTIONAL_NOTE} className="mt-3 min-h-36" onSelect={e => setRange({ start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd })}/>

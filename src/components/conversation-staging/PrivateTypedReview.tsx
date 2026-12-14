@@ -25,6 +25,7 @@ export function PrivateTypedReview({
   const review = useServerFn(reviewStagingMessage);
   const ticket = useRef(0);
   const busy = useRef(false);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState("");
   const [reviewed, setReviewed] = useState<{
@@ -52,6 +53,17 @@ export function PrivateTypedReview({
     reviewed.preference === preferenceOn
       ? reviewed.result
       : null;
+  useEffect(() => {
+    if (current) reviewHeading.current?.focus();
+  }, [current]);
+
+  function keepEditing() {
+    if (!current || busy.current) return;
+    ++ticket.current;
+    setReviewed(null);
+    document.getElementById("staging-message")?.focus();
+  }
+
   async function prepare() {
     if (disabled || busy.current || !message.trim()) return;
     const id = ++ticket.current;
@@ -100,9 +112,20 @@ export function PrivateTypedReview({
     send(current.requestId);
   }
   return (
-    <div className="mt-3 space-y-2">
+    <div className="mt-3 space-y-3">
       {current ? (
-        <>
+        <section aria-labelledby="review-message" className="surface-card space-y-3">
+          <h2 className="bfa-h3 font-serif" tabIndex={-1} id="review-message" ref={reviewHeading}>
+            Check your message before sending
+          </h2>
+          <p dir="auto" className="bfa-copy whitespace-pre-wrap [overflow-wrap:anywhere]" data-testid="reviewed-text">
+            {message}
+          </p>
+          <p className="bfa-copy-support">
+            Christian content is {preferenceOn ? "on" : "off"}.
+            {" "}An approved send shares this message and the relevant conversation context with OpenAI.
+            AI can misunderstand what you mean. You can keep editing or leave without sending.
+          </p>
           <p role="status" className="text-sm">
             Message prepared. Send after the test operator approves this request.
           </p>
@@ -112,8 +135,11 @@ export function PrivateTypedReview({
               {JSON.stringify(current, null, 2)}
             </pre>
           </details>
-          <Button onClick={submit}>Send reviewed message</Button>
-        </>
+          <div className="flex flex-wrap gap-3">
+            <Button variant="outline" type="button" onClick={keepEditing}>Keep editing</Button>
+            <Button type="button" onClick={submit}>Send reviewed message</Button>
+          </div>
+        </section>
       ) : (
         <Button disabled={disabled || working || !message.trim()} onClick={prepare}>
           {working ? "Preparing message…" : "Prepare fictional message"}

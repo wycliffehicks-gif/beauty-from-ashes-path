@@ -225,7 +225,7 @@ describe("opted-in private fictional staging sign-in", () => {
     expect(auth.signInWithOtp).not.toHaveBeenCalled();
     expect(auth.verifyOtp).not.toHaveBeenCalled();
   });
-  it("checks existing Auth and renders an existing-account email-code form without a password", async () => {
+  it("checks existing Auth and offers email sign-in without a password", async () => {
     render();
     await settle();
     expect(auth.getUser).toHaveBeenCalledTimes(1);
@@ -279,7 +279,7 @@ describe("opted-in private fictional staging sign-in", () => {
     expect(consoleNode()).toBeUndefined();
     expect(render().html).toContain("You are signed out.");
   });
-  it("requests only an existing-account code and ignores duplicate submission", async () => {
+  it("requests an existing-account sign-in email and ignores duplicate submission", async () => {
     const pending = deferred<{ data: Record<string, never>; error: null }>();
     auth.signInWithOtp.mockReturnValue(pending.promise);
     render();
@@ -301,6 +301,79 @@ describe("opted-in private fictional staging sign-in", () => {
     expect(element("private-staging-code").props.name).toBeUndefined();
     expect(consoleNode()).toBeUndefined();
   });
+  it.each([
+    "https://id-preview--62fcd5e5-2179-45ff-b8f1-2aef8df3ece3.lovable.app",
+    "https://preview--beauty-from-ashes-path.lovable.app",
+  ])("asks for a fixed chat return address only and strips request details at %s", async origin => {
+    vi.stubGlobal("window", { location: { href: origin + "/conversation-staging?next=ignore#ignore" } });
+    render();
+    await settle();
+    fill();
+    await submit();
+    const { html } = await settle();
+    expect(auth.signInWithOtp).toHaveBeenCalledExactlyOnceWith({
+      email: "fictional@example.invalid",
+      options: { shouldCreateUser: false, emailRedirectTo: origin + "/conversation-staging" },
+    });
+    expect(html).toContain("Log In");
+    expect(html).toContain("Check sign-in status");
+    expect(html).toContain("My email has a 6-digit code");
+    expect(html).not.toContain("Enter the 6-digit code from the email");
+    expect(html).not.toContain("fictional@example.invalid");
+    expect(html).not.toContain("ignore");
+  });
+
+  it("never sends a foreign link target to Auth", async () => {
+    vi.stubGlobal("window", { location: { href: "https://unrelated.invalid/?next=ignored" } });
+    render();
+    await settle();
+    fill();
+    await submit();
+    await settle();
+    expect(auth.signInWithOtp).toHaveBeenCalledExactlyOnceWith({
+      email: "fictional@example.invalid",
+      options: { shouldCreateUser: false },
+    });
+  });
+
+  it("waits for an existing session without sending another email or dropping the optional code", async () => {
+    render();
+    await settle();
+    fill();
+    await submit();
+    await settle();
+    fillCode("123");
+    element("private-staging-check-link").props.onClick!();
+    await settle();
+    expect(element("private-staging-code").props.value).toBe("123");
+    expect(render().html).toContain("Still waiting for sign-in");
+    expect(consoleNode()).toBeUndefined();
+    auth.getUser.mockResolvedValue(user("owner-a"));
+    element("private-staging-check-link").props.onClick!();
+    await settle();
+    expect(consoleNode()).toBeDefined();
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
+    expect(render().html).not.toContain("private-staging-code");
+  });
+
+  it("honours a newer sign-out while checking the sign-in link", async () => {
+    render();
+    await settle();
+    fill();
+    await submit();
+    await settle();
+    const waiting = deferred<ReturnType<typeof user>>();
+    auth.getUser.mockReturnValue(waiting.promise);
+    element("private-staging-check-link").props.onClick!();
+    event("SIGNED_OUT", null);
+    waiting.resolve(user("owner-a"));
+    await settle();
+    expect(consoleNode()).toBeUndefined();
+    expect(render().html).toContain("You are signed out.");
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
+  });
+
   it("verifies one six-digit code and opens only the matching authenticated console", async () => {
     render();
     await settle();
@@ -336,7 +409,7 @@ describe("opted-in private fictional staging sign-in", () => {
       fill();
       await submit();
       await settle();
-      expect(render().html).toContain("couldn’t request a sign-in code");
+      expect(render().html).toContain("couldn’t send the sign-in email");
       expect(render().html).not.toContain(failure.message);
       expect(spy).not.toHaveBeenCalled();
       expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);

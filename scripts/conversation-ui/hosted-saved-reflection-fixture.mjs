@@ -21,6 +21,7 @@ const savedOwners = new Set();
 const deletedOwners = new Set();
 const listeners = new Set();
 const operations = [];
+const authActions = [];
 const unexpected = [];
 let session = null;
 let sessionId = null;
@@ -28,14 +29,16 @@ let requestedEmail = null;
 let deferOpen = false;
 let completeOpen;
 
-function signIn(email) {
+function signIn(email, notify = true) {
   const id = owners.get(email);
   if (!id) throw new Error("Unknown fictional fixture owner");
   const user = { id };
   sessionId = crypto.randomUUID();
   const claims = btoa(JSON.stringify({ sub: id, session_id: sessionId })).replace(/=+$/, "");
   session = { user, access_token: "fixture." + claims + ".fixture" };
-  for (const listener of listeners) listener("SIGNED_IN", session);
+  if (notify) {
+    for (const listener of listeners) listener("SIGNED_IN", session);
+  }
   return { data: { user, session }, error: null };
 }
 
@@ -49,12 +52,19 @@ export const supabase = {
       return { data: { subscription: { unsubscribe: () => listeners.delete(listener) } } };
     },
     async signInWithOtp({ email, options }) {
-      if (options?.shouldCreateUser !== false)
-        throw new Error("Expected existing-user-only sign-in");
+      authActions.push("request");
+      if (
+        options?.shouldCreateUser !== false ||
+        options.emailRedirectTo !== window.location.origin + "/saved-reflection-staging"
+      ) {
+        unexpected.push("Invalid private sign-in destination or account creation setting");
+        throw new Error("Expected an existing tester returning to the saved sample");
+      }
       requestedEmail = email;
       return { data: {}, error: null };
     },
     async verifyOtp({ email, token, type }) {
+      authActions.push("code");
       if (type !== "email" || token !== "123456" || email !== requestedEmail) {
         return { data: {}, error: { name: "InvalidCode" } };
       }
@@ -122,7 +132,16 @@ export const runStagingOperation = forbidden;
 
 window.savedWalkthroughFixture = {
   operations,
+  authActions,
   unexpected,
+  // Model the SDK's result when a link is opened in another tab. There is
+  // no real email, token, navigation or persisted session in this fixture.
+  completeEmailLink(notify) {
+    if (!requestedEmail) throw new Error("No pending sign-in email");
+    const email = requestedEmail;
+    requestedEmail = null;
+    signIn(email, notify);
+  },
   deferNextOpen() {
     deferOpen = true;
   },

@@ -70,6 +70,10 @@ function simulation(pair: "a" | "b", change = "") {
 }
 
 describe("Four fictional situations in two independent listening reviews", () => {
+  it("keeps the two evidence directories and two ledgers separate", () => {
+    const paths = [draft("a"), draft("b")].flatMap(m => [m.accounting.ledgerPath, m.accounting.evidenceDir]);
+    expect(new Set(paths).size).toBe(4);
+  });
   for (const [index, pair] of (["a", "b"] as const).entries()) {
     const situations = FICTIONAL_SITUATIONS.slice(2 * index, 2 * index + 2);
     it("keeps draft " + pair + " exact, bounded and unapproved", async () => {
@@ -119,14 +123,16 @@ describe("Four fictional situations in two independent listening reviews", () =>
     });
   }
 
-  it.each(["turn", "mixed pair", "policy", "source", "rate", "other grant", "old price"])(
-    "rejects a changed %s before credential access", async change => {
+  it.each([
+    ["turn", "case-turns-mismatch"], ["mixed pair", "invalid-manifest"],
+    ["policy", "policy-hash-mismatch"], ["source", "source-hash-mismatch"],
+    ["rate", "price-basis-untrusted"], ["other grant", "grant-absent"], ["old price", "grant-scope-mismatch"],
+  ])("rejects a changed %s before credential access", async (change, code) => {
       const run = simulation("a", change);
-      await expect(run.result).rejects.toMatchObject({ name: "EvalAdmissionRefused" });
+      await expect(run.result).rejects.toMatchObject({ name: "EvalAdmissionRefused", code });
       expect(run.reads()).toBe(0);
       expect(run.requests).toHaveLength(0);
-    },
-  );
+  });
   it("keeps one uncertain hold after a lost receipt and does not retry", async () => {
     const run = simulation("b", "lost");
     await expect(run.result).rejects.toMatchObject({ code: "stop-condition" });

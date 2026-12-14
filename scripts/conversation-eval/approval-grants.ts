@@ -17,7 +17,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import type { EvalManifest } from "./manifest";
+import type { SupportedEvalManifest } from "./manifest";
 import { GPT6_LUNA_STANDARD_PRICE_BASIS } from "./pricing";
 import { DEPTH_MANIFEST_VERSION, DEPTH_PRICE_BASIS } from "./depth-catalog";
 
@@ -100,7 +100,7 @@ export type GrantAdmission =
  */
 export function admitLiveGrant(
   manifestBytes: string,
-  manifest: EvalManifest,
+  manifest: SupportedEvalManifest,
   grants: readonly ApprovalGrant[],
   nowIso: string,
 ): GrantAdmission {

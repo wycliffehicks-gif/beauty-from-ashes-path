@@ -119,7 +119,9 @@ export const DepthManifestSchema = EvalManifestSchema.extend({
 const SupportedManifest = z.discriminatedUnion("manifestVersion", [
   EvalManifestSchema, DepthManifestSchema,
 ]);
-export type EvalManifest = z.infer<typeof SupportedManifest>;
+// Existing callers construct and edit the original catalog only.
+export type EvalManifest = z.infer<typeof EvalManifestSchema>;
+export type SupportedEvalManifest = z.infer<typeof SupportedManifest>;
 
 export type ManifestValidationCode =
   | "invalid-manifest"
@@ -164,7 +166,7 @@ function priceBasisEqualsSnapshot(basis: PriceBasis, snapshot: PriceBasis): bool
 }
 
 export type ManifestValidation =
-  | { readonly ok: true; readonly manifest: EvalManifest; readonly costBound: CostBound }
+  | { readonly ok: true; readonly manifest: SupportedEvalManifest; readonly costBound: CostBound }
   | { readonly ok: false; readonly code: ManifestValidationCode; readonly detail: string };
 
 export interface CostBound {
@@ -175,7 +177,7 @@ export interface CostBound {
   readonly fits: boolean;
 }
 
-export function computeCostBound(manifest: EvalManifest): CostBound {
+export function computeCostBound(manifest: SupportedEvalManifest): CostBound {
   const per = worstCaseDispatchCostMicros(
     manifest.limits.maxInputBytes,
     manifest.limits.maxOutputTokens,

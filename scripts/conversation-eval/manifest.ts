@@ -15,6 +15,7 @@ import {
   worstCaseDispatchCostMicros,
   type PriceBasis,
 } from "./pricing";
+import { THEME_CATALOG, THEME_MANIFEST_VERSION, THEME_PRICE_BASIS } from "./theme-catalog";
 import priceSnapshot from "./price-snapshot.json";
 
 export const EVAL_MANIFEST_VERSION = "bfa-conversation-eval-manifest-v1";
@@ -116,8 +117,27 @@ export const DepthManifestSchema = EvalManifestSchema.extend({
   }).strict(),
 }).strict();
 
+// No arbitrary texts, subsets, reordered threads or higher ledger limit.
+// Each pair requires its own exact manifest, grant, evidence and ledger.
+const theme = <T extends string>(caseId: T) =>
+  z.object({ caseId: z.literal(caseId), turns: z.array(z.string().min(1).max(4000)).length(3) }).strict();
+export const ThemeManifestSchema = EvalManifestSchema.extend({
+  manifestVersion: z.literal(THEME_MANIFEST_VERSION),
+  cases: z.union([
+    z.tuple([theme("T01"), theme("T02")]),
+    z.tuple([theme("T03"), theme("T04")]),
+  ]),
+  limits: z.object({
+    maxInputBytes: z.literal(12_000),
+    maxOutputTokens: z.literal(512),
+    deadlineMs: z.literal(20_000),
+    maxDispatchAttempts: z.literal(6),
+    maxUsdMicros: z.number().int().positive().max(15_000),
+  }).strict(),
+}).strict();
+
 const SupportedManifest = z.discriminatedUnion("manifestVersion", [
-  EvalManifestSchema, DepthManifestSchema,
+  EvalManifestSchema, DepthManifestSchema, ThemeManifestSchema,
 ]);
 // Existing callers construct and edit the original catalog only.
 export type EvalManifest = z.infer<typeof EvalManifestSchema>;
@@ -214,7 +234,9 @@ export function validateEvalManifest(
   }
   const manifest = parsed.data;
   const depth = manifest.manifestVersion === DEPTH_MANIFEST_VERSION;
-  const catalog = depth ? DEPTH_CATALOG : EVAL_CATALOG;
+  const themes = manifest.manifestVersion === THEME_MANIFEST_VERSION;
+  const catalog = themes ? THEME_CATALOG : depth ? DEPTH_CATALOG : EVAL_CATALOG;
+  const trustedPrices = themes ? THEME_PRICE_BASIS : depth ? DEPTH_PRICE_BASIS : TRUSTED_PRICE_SNAPSHOT;
 
   const seen = new Set<string>();
   let turns = 0;
@@ -256,7 +278,7 @@ export function validateEvalManifest(
   }
   // The basis must be the reviewed server-controlled snapshot EXACTLY:
   // invented or zeroed rates with matching labels are refused.
-  if (!priceBasisEqualsSnapshot(manifest.priceBasis, depth ? DEPTH_PRICE_BASIS : TRUSTED_PRICE_SNAPSHOT)) {
+  if (!priceBasisEqualsSnapshot(manifest.priceBasis, trustedPrices)) {
     return {
       ok: false,
       code: "price-basis-untrusted",

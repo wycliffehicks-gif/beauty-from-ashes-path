@@ -17,8 +17,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import type { EvalManifest } from "./manifest";
+import type { SupportedEvalManifest } from "./manifest";
 import { GPT6_LUNA_STANDARD_PRICE_BASIS } from "./pricing";
+import { DEPTH_MANIFEST_VERSION, DEPTH_PRICE_BASIS } from "./depth-catalog";
 
 export const APPROVAL_GRANTS_VERSION = "bfa-approval-grants-v1";
 export const DEFAULT_GRANTS_PATH = "scripts/conversation-eval/approval-grants.json";
@@ -66,6 +67,7 @@ export const sha256Hex = (text: string) =>
 export const PRICE_BASIS_SHA256 = sha256Hex(
   JSON.stringify(GPT6_LUNA_STANDARD_PRICE_BASIS),
 );
+export const DEPTH_PRICE_BASIS_SHA256 = sha256Hex(JSON.stringify(DEPTH_PRICE_BASIS));
 
 /** Load the grant registry. A missing or empty registry means UNAPPROVED. */
 export function loadApprovalGrants(path: string = DEFAULT_GRANTS_PATH): ApprovalGrant[] {
@@ -98,7 +100,7 @@ export type GrantAdmission =
  */
 export function admitLiveGrant(
   manifestBytes: string,
-  manifest: EvalManifest,
+  manifest: SupportedEvalManifest,
   grants: readonly ApprovalGrant[],
   nowIso: string,
 ): GrantAdmission {
@@ -111,6 +113,8 @@ export function admitLiveGrant(
   if (!checked.success) return { ok: false, code: "grant-scope-mismatch", detail: "invalid grant" };
   const grant = checked.data;
   const s = grant.scope;
+  const priceDigest = manifest.manifestVersion === DEPTH_MANIFEST_VERSION
+    ? DEPTH_PRICE_BASIS_SHA256 : PRICE_BASIS_SHA256;
   if (
     s.model !== manifest.provider.model ||
     s.serviceTier !== manifest.provider.serviceTier ||
@@ -118,7 +122,7 @@ export function admitLiveGrant(
     s.sourceSnapshotSha256 !== manifest.sourceSnapshotSha256 ||
     s.maxDispatchAttempts !== manifest.limits.maxDispatchAttempts ||
     s.maxUsdMicros !== manifest.limits.maxUsdMicros ||
-    s.priceBasisSha256 !== PRICE_BASIS_SHA256 ||
+    s.priceBasisSha256 !== priceDigest ||
     grant.runLabel !== manifest.label ||
     grant.expiresAtIso !== manifest.expiresAtIso ||
     !manifest.approval ||

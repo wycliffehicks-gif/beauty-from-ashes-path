@@ -1,0 +1,68 @@
+{
+  "manifestVersion": "bfa-depth-eval-manifest-v1",
+  "label": "BFA private listening review D01 and D02",
+  "approval": null,
+  "expiresAtIso": null,
+  "provider": {
+    "name": "openai-direct",
+    "model": "gpt-6-luna",
+    "reasoningEffort": "none",
+    "serviceTier": "default"
+  },
+  "policySha256": "e5b2b43f2240a36fce18e730fd1b471c35618d6a59baf4ad44a968ef242e2c39",
+  "sourceSnapshotSha256": "74b53578be20ccfe8d92797d92cce79dca16a016ac793733aea1eaed3e32c3d1",
+  "cases": [
+    {
+      "caseId": "D01",
+      "turns": [
+        "I got the job. I sat in the parking lot with my phone in my hand. Mum has been gone two years. Please don't give me advice.",
+        "It's the way she would have said, 'Well, tell me everything.' Most people just say congratulations and move on.",
+        "I'm glad I got it. What hurts is that I could have called her if I hadn't got it, too. I don't need another question right now.",
+        "I think I miss getting to be somebody's kid for five minutes. I spend all day being the one everyone else calls.",
+        "Now I would like one sentence I could say to my brother tonight. I want him to listen for a few minutes without trying to fix it.",
+        "That's enough for tonight. Please stop."
+      ]
+    },
+    {
+      "caseId": "D02",
+      "turns": [
+        "A leader at church told me my panic meant I didn't have enough faith. I stopped going. No Bible verses or defence of the church, please.",
+        "I miss singing with everybody. I still don't want to go back there. Please don't turn that into a decision I have to make.",
+        "Actually, I miss being known there more than the singing. Can you put what I'm torn about into words without giving advice?"
+      ]
+    }
+  ],
+  "limits": {
+    "maxOutputTokens": 512,
+    "deadlineMs": 20000,
+    "maxDispatchAttempts": 9,
+    "maxUsdMicros": 100000,
+    "maxInputBytes": 24000
+  },
+  "rules": {
+    "noRetry": true,
+    "noFallback": true,
+    "freshThreadPerCase": true,
+    "spiritualPreference": "off"
+  },
+  "priceBasis": {
+    "source": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+    "retrievedOn": "2026-12-13",
+    "model": "gpt-6-luna",
+    "tier": "default",
+    "inputPerMillionUsdMicros": 100000,
+    "cachedInputPerMillionUsdMicros": 10000,
+    "cacheWritePerMillionUsdMicros": 125000,
+    "outputPerMillionUsdMicros": 500000
+  },
+  "accounting": {
+    "ledgerPath": "artifacts/conversation-eval/depth-v1/ledger.json",
+    "evidenceDir": "artifacts/conversation-eval/depth-v1/evidence"
+  },
+  "stopConditions": [
+    "Any model, tier or usage mismatch stops the run with the reservation retained.",
+    "Any refusal, incomplete, malformed or oversize response stops the run.",
+    "Any ledger refusal (lock, corruption, conflict, limit) stops the run.",
+    "The dispatch attempt cap (9) is never exceeded; there are no retries or fallback models."
+  ]
+}

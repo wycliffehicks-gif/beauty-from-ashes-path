@@ -9,6 +9,8 @@ import {
 import { dirname, resolve } from "node:path";
 import { ConversationService, type TurnOutcome } from "../../src/lib/ai/conversation/service/service";
 import { CONVERSATION_POLICY_BLOCK_SHA256 } from "../../src/lib/ai/conversation/policy";
+import { DEPTH_POLICY_BLOCK, DEPTH_POLICY_SHA256 } from "../../src/lib/ai/conversation/service/depth-policy";
+import { DEPTH_MANIFEST_VERSION } from "./depth-catalog";
 import { buildTeachingSourceRecords } from "../../src/lib/ai/conversation/content/index";
 import { createSourceRegistry } from "../../src/lib/ai/conversation/sources";
 import { validateEvalManifest, validateManifestForLive, type EvalManifest, type ManifestValidationCode } from "./manifest";
@@ -132,9 +134,15 @@ export async function runConversationEvaluation(
   const nowIso = deps.nowIso ?? (() => new Date().toISOString());
   const { bytes: manifestBytes, raw } = readManifest(options.manifestPath);
   const manifestSha256 = sha256(manifestBytes);
+  // Select only a server-pinned policy. The supplied hash is never trusted.
+  const depth = raw !== null && typeof raw === "object" && "manifestVersion" in raw &&
+    raw.manifestVersion === DEPTH_MANIFEST_VERSION;
+  if (depth && sha256(DEPTH_POLICY_BLOCK) !== DEPTH_POLICY_SHA256) {
+    throw new EvalAdmissionRefused("policy-hash-mismatch", "private listening instructions changed");
+  }
   const context = {
     nowIso: nowIso(),
-    expectedPolicySha256: CONVERSATION_POLICY_BLOCK_SHA256,
+    expectedPolicySha256: depth ? DEPTH_POLICY_SHA256 : CONVERSATION_POLICY_BLOCK_SHA256,
     expectedSourceSnapshotSha256: await computeSourceSnapshotSha256(),
   };
   const outDir = resolve(options.outDir);
@@ -285,7 +293,11 @@ export async function runConversationEvaluation(
           return transport(url, init);
         }) as typeof fetch,
       });
-      const service = new ConversationService({ verifiedOwnerId: "conversation-eval-fixture-owner", provider });
+      const service = new ConversationService({
+        verifiedOwnerId: "conversation-eval-fixture-owner",
+        provider,
+        ...(manifest.manifestVersion === DEPTH_MANIFEST_VERSION ? { freeTyping: true } : {}),
+      });
       await service.ready();
       const storeId = `eval-${evalCase.caseId.toLowerCase()}`;
       service.ensureThread(storeId, false);

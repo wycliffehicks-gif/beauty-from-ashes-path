@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import { EVAL_CATALOG, EVAL_TOTAL_TURNS } from "./catalog";
+import { DEPTH_CATALOG, DEPTH_MANIFEST_VERSION, DEPTH_PRICE_BASIS } from "./depth-catalog";
 import {
   worstCaseDispatchCostMicros,
   type PriceBasis,
@@ -98,7 +99,29 @@ export const EvalManifestSchema = z
   })
   .strict();
 
+// Keep the original schema and its supported subsets intact. Depth must
+// contain both complete cases in order, with the reviewed transport limits.
+export const DepthManifestSchema = EvalManifestSchema.extend({
+  manifestVersion: z.literal(DEPTH_MANIFEST_VERSION),
+  cases: z.tuple([
+    z.object({ caseId: z.literal("D01"), turns: z.array(z.string()).length(6) }).strict(),
+    z.object({ caseId: z.literal("D02"), turns: z.array(z.string()).length(3) }).strict(),
+  ]),
+  limits: z.object({
+    maxInputBytes: z.literal(24_000),
+    maxOutputTokens: z.literal(512),
+    deadlineMs: z.literal(20_000),
+    maxDispatchAttempts: z.literal(9),
+    maxUsdMicros: z.number().int().positive().max(100_000),
+  }).strict(),
+}).strict();
+
+const SupportedManifest = z.discriminatedUnion("manifestVersion", [
+  EvalManifestSchema, DepthManifestSchema,
+]);
+// Existing callers construct and edit the original catalog only.
 export type EvalManifest = z.infer<typeof EvalManifestSchema>;
+export type SupportedEvalManifest = z.infer<typeof SupportedManifest>;
 
 export type ManifestValidationCode =
   | "invalid-manifest"
@@ -114,7 +137,7 @@ export type ManifestValidationCode =
   | "manifest-expired"
   | "manifest-unapproved";
 
-/** The reviewed server-controlled price snapshot is the ONLY trusted basis. */
+/** Price snapshot for the original P4 catalog only. */
 const TRUSTED_PRICE_SNAPSHOT: PriceBasis = {
   source: priceSnapshot.source,
   retrievedOn: priceSnapshot.retrievedOn,
@@ -129,24 +152,21 @@ const TRUSTED_PRICE_SNAPSHOT: PriceBasis = {
 /** A price basis must be CURRENT: retrieved within this many days of now. */
 export const PRICE_BASIS_MAX_AGE_DAYS = 14;
 
-function priceBasisEqualsSnapshot(basis: PriceBasis): boolean {
+function priceBasisEqualsSnapshot(basis: PriceBasis, snapshot: PriceBasis): boolean {
   return (
-    basis.source === TRUSTED_PRICE_SNAPSHOT.source &&
-    basis.retrievedOn === TRUSTED_PRICE_SNAPSHOT.retrievedOn &&
-    basis.model === TRUSTED_PRICE_SNAPSHOT.model &&
-    basis.tier === TRUSTED_PRICE_SNAPSHOT.tier &&
-    basis.inputPerMillionUsdMicros ===
-      TRUSTED_PRICE_SNAPSHOT.inputPerMillionUsdMicros &&
-    basis.cachedInputPerMillionUsdMicros ===
-      TRUSTED_PRICE_SNAPSHOT.cachedInputPerMillionUsdMicros &&
-    basis.cacheWritePerMillionUsdMicros ===
-      TRUSTED_PRICE_SNAPSHOT.cacheWritePerMillionUsdMicros &&
-    basis.outputPerMillionUsdMicros === TRUSTED_PRICE_SNAPSHOT.outputPerMillionUsdMicros
+    basis.source === snapshot.source &&
+    basis.retrievedOn === snapshot.retrievedOn &&
+    basis.model === snapshot.model &&
+    basis.tier === snapshot.tier &&
+    basis.inputPerMillionUsdMicros === snapshot.inputPerMillionUsdMicros &&
+    basis.cachedInputPerMillionUsdMicros === snapshot.cachedInputPerMillionUsdMicros &&
+    basis.cacheWritePerMillionUsdMicros === snapshot.cacheWritePerMillionUsdMicros &&
+    basis.outputPerMillionUsdMicros === snapshot.outputPerMillionUsdMicros
   );
 }
 
 export type ManifestValidation =
-  | { readonly ok: true; readonly manifest: EvalManifest; readonly costBound: CostBound }
+  | { readonly ok: true; readonly manifest: SupportedEvalManifest; readonly costBound: CostBound }
   | { readonly ok: false; readonly code: ManifestValidationCode; readonly detail: string };
 
 export interface CostBound {
@@ -157,7 +177,7 @@ export interface CostBound {
   readonly fits: boolean;
 }
 
-export function computeCostBound(manifest: EvalManifest): CostBound {
+export function computeCostBound(manifest: SupportedEvalManifest): CostBound {
   const per = worstCaseDispatchCostMicros(
     manifest.limits.maxInputBytes,
     manifest.limits.maxOutputTokens,
@@ -188,11 +208,13 @@ export function validateEvalManifest(
   raw: unknown,
   context: ManifestContext,
 ): ManifestValidation {
-  const parsed = EvalManifestSchema.safeParse(raw);
+  const parsed = SupportedManifest.safeParse(raw);
   if (!parsed.success) {
     return { ok: false, code: "invalid-manifest", detail: "schema validation failed" };
   }
   const manifest = parsed.data;
+  const depth = manifest.manifestVersion === DEPTH_MANIFEST_VERSION;
+  const catalog = depth ? DEPTH_CATALOG : EVAL_CATALOG;
 
   const seen = new Set<string>();
   let turns = 0;
@@ -201,7 +223,7 @@ export function validateEvalManifest(
       return { ok: false, code: "unknown-case", detail: `duplicate case ${c.caseId}` };
     }
     seen.add(c.caseId);
-    const catalogCase = EVAL_CATALOG.find((x) => x.caseId === c.caseId);
+    const catalogCase = catalog.find((x) => x.caseId === c.caseId);
     if (!catalogCase) {
       return { ok: false, code: "unknown-case", detail: c.caseId };
     }
@@ -234,7 +256,7 @@ export function validateEvalManifest(
   }
   // The basis must be the reviewed server-controlled snapshot EXACTLY:
   // invented or zeroed rates with matching labels are refused.
-  if (!priceBasisEqualsSnapshot(manifest.priceBasis)) {
+  if (!priceBasisEqualsSnapshot(manifest.priceBasis, depth ? DEPTH_PRICE_BASIS : TRUSTED_PRICE_SNAPSHOT)) {
     return {
       ok: false,
       code: "price-basis-untrusted",

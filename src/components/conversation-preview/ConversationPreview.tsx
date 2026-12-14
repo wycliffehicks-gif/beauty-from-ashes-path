@@ -19,8 +19,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { FreeTypingRehearsal } from "./FreeTypingRehearsal";
 import { getJourneyDayById } from "@/content/journey";
 import {
+  APP_CLEAR_EVENT,
   hasMeaningfulProgress,
   useJourneyProgress,
 } from "@/lib/journey/progress";
@@ -59,6 +61,11 @@ function usePreviewDialogFocus(fallbackId: string) {
 
 export function ConversationPreview() {
   const { state, store } = useConversationPreview();
+  const [intro, setIntro] = useState<"initial" | "typing" | "returned">("initial");
+
+  if (intro === "typing") {
+    return <FreeTypingRehearsal clearEvent={APP_CLEAR_EVENT} onBack={() => setIntro("returned")} />;
+  }
 
   return (
     <main className="conversation-ui mx-auto w-full max-w-2xl px-4 pb-16 pt-6">
@@ -69,7 +76,11 @@ export function ConversationPreview() {
         Developer preview · fictional responses · session-only simulated saving
       </p>
       {!state.hydrated ? null : !state.introAcknowledged ? (
-        <IntroScreen onContinue={() => store.acknowledgeIntro()} />
+        <IntroScreen
+          onContinue={() => store.acknowledgeIntro()}
+          onTryTyping={() => setIntro("typing")}
+          returning={intro === "returned"}
+        />
       ) : state.activeThreadId ? (
         <ThreadScreen state={state} store={store} />
       ) : (
@@ -131,7 +142,11 @@ function TranscriptDialog({
 // ---------------------------------------------------------------------------
 // S1 — first-entry introduction
 
-function IntroScreen({ onContinue }: { onContinue: () => void }) {
+function IntroScreen({ onContinue, onTryTyping, returning }: {
+  onContinue: () => void;
+  onTryTyping: () => void;
+  returning: boolean;
+}) {
   return (
     <section aria-labelledby="preview-intro-heading" className="space-y-4">
       <h1 id="preview-intro-heading" className="font-serif text-2xl">
@@ -161,6 +176,12 @@ function IntroScreen({ onContinue }: { onContinue: () => void }) {
       <Button type="button" onClick={onContinue} className="w-full sm:w-auto">
         Continue
       </Button>
+      <div className="space-y-3 border-t border-border pt-4">
+        <p>Prefer to test your own fictional sentences? You’ll see a receipt for each message.</p>
+        <Button type="button" variant="outline" onClick={onTryTyping} autoFocus={returning} className="w-full sm:w-auto">
+          Try free typing
+        </Button>
+      </div>
     </section>
   );
 }

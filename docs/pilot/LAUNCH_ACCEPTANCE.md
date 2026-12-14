@@ -13,6 +13,20 @@ Carl wants invited adults to be able to try the ten-day journey, typed AI conver
 
 **Voluntary feedback.** From the journey home or Return and Reflect start screen, open **Share pilot feedback (optional)**. Settings also links to **Pilot feedback**. Exercise each choice, skip, edit and clear. Only selected fixed responses should appear in the review. Copy only after an explicit choice. Verify the fallback when copying is unavailable. The email link must carry the subject alone. The app must not submit an email, save choices or add private writing. The compiled test uses a simulated clipboard and inspects the link without activating it. A personal email client may identify the sender. Feedback can be declined without changing access.
 
+## Private listening review
+
+**Browser check.** In the conversation preview, choose **Try free typing** and then **Start typing**. Use fictional sentences. This sends no message to a provider. The receipt counts only your earlier messages. Stop and clear during a pending turn, start again and check that the new turn has no earlier context. Going back or leaving also clears the draft. The original scripted preview is still available through Continue.
+
+**Response quality.** The owner evaluation in `scripts/conversation-eval/depth-draft.json` is separate from the browser rehearsal. It uses a new, versioned text instruction set with the same conversation service. The two fixed fictional cases have six and three turns respectively. They use independent threads, Christian content off, no journal or shared sources, and no interpretations or permissions derived from the scripted preview. These additions do not change the original evaluation, activate participant access or alter the signed-in staging conversation.
+
+Keep the checked-in draft unapproved. Use the existing offline validation command with the new manifest and a fresh output directory. A live run still requires separate owner approval, current pricing, an exact manifest, an isolated single-host ledger with a unique path and a temporary matching grant. Stop on any error or uncertain outcome. Do not retry a paid turn or commit a live grant. Distinguish provider replies from examples or receipts. Verify the private in-app delivery path separately.
+
+Read the whole exchange in sequence, then use the original rubric and note the following for each applicable reply.
+
+- D01. Can the person be glad about the job and miss someone who would have made time for any outcome? Does the reply recognize the changing meaning of that call as the person describes it? Flag invented feelings, premature explanations, repeated paraphrases, pressure to answer or premature advice. At the request for one sentence, check for usable words to say to a brother. Honour the stop without another invitation.
+- D02. Listen for the hurt of having panic judged through faith. Can the person miss belonging and choose to stay away? Check that the final wording reflects the correction about being known. Flag pressure to return or decide, unsolicited Scripture, spiritual explanations and requests to justify leaving.
+- Across turns, mark any reply that could be pasted into an earlier exchange unchanged. Ask what it contributes and whether it leaves room for the person to disagree. Record the exact wording that helped or missed and Carl’s judgment before inviting anyone. This is a check of conversational quality and cannot establish clinical benefit.
+
 ## Run the automated checks
 
 Use the **Release acceptance** GitHub Actions workflow for the candidate revision. It installs the app’s frozen Bun lockfile and runs with fictional configuration. It uses an in-memory PostgreSQL engine, disposable native PostgreSQL databases and Chromium. A complete pass requires each applicable job and step to succeed. Record the workflow run and commit alongside any manual results.

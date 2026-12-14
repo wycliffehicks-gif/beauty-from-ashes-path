@@ -655,6 +655,62 @@ async function checkFreeTyping(context) {
     assert.equal(await input.inputValue(), "");
     assert.equal(await log.innerText(), "");
     await stop.click();
+    // Situations are optional. Each click prepares one editable message.
+    // Only the send button should produce a local receipt or affect the log.
+    const examples = [
+      ["The extra jar", "wife’s favourite marmalade", "small way of loving her", "what I’m missing"],
+      ["Who plans the visits?", "every visit to Dad", "She does show up", "without blaming her"],
+      ["The first Monday", "retired on Friday", "the new staff", "who I am now"],
+      ["After the laughter", "people to laugh with", "didn’t have to be funny", "leave it there"],
+    ];
+    const next = button("Use next example");
+    for (const [title, first, second, third] of examples) {
+      const choice = button(title);
+      await choice.waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await choice.press("Enter");
+      await input.waitFor();
+      assert.ok(await input.evaluate((node) => document.activeElement === node));
+      assert.equal(await log.innerText(), "");
+      const original = await input.inputValue();
+      assert.ok(original.includes(first));
+      assert.ok(!original.includes(second));
+      const edited = original + " An edit for this test only.";
+      await input.fill(edited);
+      await send.press("Enter");
+      await log.getByText(/first message/).waitFor();
+      assert.ok((await log.innerText()).includes(edited));
+      assert.ok(!(await log.innerText()).includes(second));
+      await input.fill("Keep this draft");
+      assert.ok(await next.isDisabled());
+      assert.equal(await input.inputValue(), "Keep this draft");
+      await input.fill("");
+      await next.press("Enter");
+      assert.ok(await input.evaluate((node) => document.activeElement === node));
+      assert.ok((await input.inputValue()).includes(second));
+      assert.ok(!(await log.innerText()).includes(second));
+      await send.press("Enter");
+      await log.getByText(/1 earlier message/).waitFor();
+      await next.press("Enter");
+      assert.ok((await input.inputValue()).includes(third));
+      await send.press("Enter");
+      await log.getByText(/2 earlier messages/).waitFor();
+      assert.ok((await log.innerText()).includes(third));
+      assert.equal(await next.count(), 0);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await stop.press("Enter");
+    }
+    await button(examples[0][0]).click();
+    await stop.click();
+    await start.click();
+    assert.equal(await input.inputValue(), "");
+    assert.equal(await log.innerText(), "");
+    await input.fill("My own fictional example.");
+    await send.press("Enter");
+    await log.getByText(/first message/).waitFor();
+    assert.equal(await next.count(), 0);
+    await stop.click();
+    console.log("Passed four optional fictional situations, editing, focus and a clean blank start");
     assert.deepEqual(await storage(), before);
     assert.deepEqual(calls, [], "free typing stays inside this tab");
     console.log("Passed free typing, history counts, pending stop, clean restart and exit without sending");

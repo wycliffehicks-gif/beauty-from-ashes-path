@@ -27,6 +27,21 @@ Read the whole exchange in sequence, then use the original rubric and note the f
 - D02. Listen for the hurt of having panic judged through faith. Can the person miss belonging and choose to stay away? Check that the final wording reflects the correction about being known. Flag pressure to return or decide, unsolicited Scripture, spiritual explanations and requests to justify leaving.
 - Across turns, mark any reply that could be pasted into an earlier exchange unchanged. Ask what it contributes and whether it leaves room for the person to disagree. Record the exact wording that helped or missed and Carl’s judgment before inviting anyone. This is a check of conversational quality and cannot establish clinical benefit.
 
+## Four optional situations for the first rehearsal
+
+In the developer conversation preview choose **Try free typing**. Start with a blank message or choose an invented situation. Each title opens an editable draft. **Use next example** fills an empty draft only after a receipt. A draft is never sent automatically. Only the local receipt counts earlier messages. The examples use no AI, introduce no personal labels and never enter the journey or stored preferences.
+
+The [four areas of interpersonal psychotherapy](https://interpersonalpsychotherapy.org/ipt-basics/key-ipt-strategies/) help the team choose varied situations. They are a guide for what to try. The app does not assign a person to a category or present a ten-day reflection journey as a course of IPT. Leave room for overlap, for spiritual meaning in the person’s own words, and for experiences outside these themes.
+
+| Fictional situation | What changes | What to listen for in a separately authorized AI review |
+|---|---|---|
+| The extra jar · bereavement | Buying a small favourite item was a way to care for someone. | Can the reply make room for missing the giving of care? Avoid advice about the jar or claims about what the person who died would want. |
+| Who plans the visits? · different expectations | A sister helps but one person still has to organize everything. | Follow the correction. Offer one usable request about planning this week. Do not accuse the sister or decide what she intended. |
+| The first Monday · changing roles | A wanted retirement also means losing the familiar role of guiding new staff. | Acknowledge the particular role that mattered. Respect the request to leave volunteering out of it. |
+| After the laughter · longing for connection | A person has company but misses someone with whom they can let their guard down. | Hear the wish to be known. Avoid assuming poor social skills or prescribing more activities. End on request. |
+
+For early usability feedback, an adult can try an invented situation without disclosing a personal history. Include an unscripted fictional example too. Ask which detail mattered, what the app missed or assumed, and whether changing direction or stopping felt easy. Use only the participant flow once the invitation, privacy, consent and safety checks below are complete. Keep the owner console separate.
+
 ## Signed-in private text review
 
 The signed-in owner test uses `bfa-private-typed-listening-v2` for both preparation and dispatch. Its instructions ask the AI to respond to what just changed, keep the person’s concern in view when asked for practical words and leave room for loss or uncertainty. The original guide, earlier depth evaluation and scripted examples stay separate. This revision does not enable access, change the funding limit, authorize a request or establish a live outcome.

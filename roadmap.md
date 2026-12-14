@@ -1,5 +1,9 @@
 # Roadmap
 
+## Open
+- [ ] Phone-friendly tester sign-in: make the typed 6-digit code primary. Waits on Carl setting up an email sender domain he owns (default sign-in emails contain only a link, no code); then scaffold branded auth emails that print the code and promote the code form. Link sign-in, return-to-page and existing records already preserved; 52 sign-in tests pass.
+- [ ] ChatGPT connector (signed-in MCP): paused. ChatGPT can only reach a published app, and publishing is not approved; its sign-in step also needs the code fix above.
+
 ## Private fictional-testing sign-in simplification
 - [x] Keep routine synthetic-only conversation testing available without an account at `/conversation-preview` and link it from the private sign-in screen.
 - [x] Replace the private tester password form with existing-account six-digit email-code authentication; keep public sign-up disabled.

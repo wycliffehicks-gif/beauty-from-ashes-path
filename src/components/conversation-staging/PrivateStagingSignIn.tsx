@@ -122,6 +122,10 @@ export function PrivateStagingSignIn({
       subscribe();
       const { data, error } = await supabase.auth.getUser();
       if (!alive.current || ticket !== epoch.current) return;
+      if (keepEmailStep && error?.name === "AuthRetryableFetchError") {
+        setStatus("We couldn’t check sign-in status. Check your connection and try checking again.");
+        return;
+      }
       if (error && error.name !== "AuthSessionMissingError") throw new Error();
       let id = error ? null : (data.user?.id ?? null);
       if (id && strictSession) {

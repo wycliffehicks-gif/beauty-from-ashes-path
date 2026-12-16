@@ -357,6 +357,32 @@ describe("opted-in private fictional staging sign-in", () => {
     expect(render().html).not.toContain("private-staging-code");
   });
 
+  it("keeps the pending email step through a temporary status-check failure", async () => {
+    render();
+    await settle();
+    fill();
+    await submit();
+    await settle();
+    fillCode("123");
+    auth.getUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { name: "AuthRetryableFetchError", message: "private diagnostic" },
+    });
+    element("private-staging-check-link").props.onClick!();
+    await settle();
+    expect(render().html).toContain("Check your connection");
+    expect(render().html).not.toContain("private diagnostic");
+    expect(element("private-staging-code").props.value).toBe("123");
+    expect(consoleNode()).toBeUndefined();
+
+    auth.getUser.mockResolvedValue(user("owner-a"));
+    element("private-staging-check-link").props.onClick!();
+    await settle();
+    expect(consoleNode()).toBeDefined();
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
+  });
+
   it("honours a newer sign-out while checking the sign-in link", async () => {
     render();
     await settle();

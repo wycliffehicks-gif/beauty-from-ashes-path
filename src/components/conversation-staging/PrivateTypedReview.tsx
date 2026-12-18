@@ -158,6 +158,7 @@ export function PrivateTypedReview({
           </p>
           <p className="bfa-copy-support">
             Christian content is {preferenceOn ? "on" : "off"}.
+            {preferenceOn && " To leave prayer and Scripture out, turn off the Christian content switch above and review your message again."}
             {" "}If you send, OpenAI will receive this message and your content preferences.
           </p>
           <EarlierText active={active} />

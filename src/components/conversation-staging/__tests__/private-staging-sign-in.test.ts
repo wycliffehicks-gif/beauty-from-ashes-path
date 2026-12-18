@@ -680,6 +680,32 @@ describe("opted-in private fictional staging sign-in", () => {
   async function flush() {
     for (let i = 0; i < 12; i++) await Promise.resolve();
   }
+  it("retires a reviewed message when the tester switches Christian content off", async () => {
+    const active = activeThread();
+    const send = vi.fn();
+    let preferenceOn = true;
+    request.review.mockImplementation(async ({ data }) => ({
+      requestId: data.requestId, threadId: active.thread, revision: active.revision,
+    }));
+    const tree = () => renderTree(() => PrivateTypedReview({
+      active, message: "fictional draft", preferenceOn, disabled: false, send,
+      matchesPrivateSession: async () => true,
+    }));
+    const prepare = async () => {
+      nodes(tree()).find(n => n.props.children === "Prepare fictional message")!.props.onClick!();
+      await flush();
+      return renderToStaticMarkup(tree());
+    };
+    expect(await prepare()).toContain("turn off the Christian content switch");
+    preferenceOn = false;
+    expect(renderToStaticMarkup(tree())).not.toContain("Send reviewed message");
+    const second = await prepare();
+    expect(second).toContain("Christian content is off.");
+    expect(second).not.toContain("turn off the Christian content switch");
+    expect(second).toContain("Send reviewed message");
+    expect(request.review.mock.calls.map(([input]) => input.data.preferenceOn)).toEqual([true, false]);
+    expect(send).not.toHaveBeenCalled();
+  });
   it("drops a delayed reviewed UUID before rendering the Send button if its session changed", async () => {
     const active = activeThread();
     const pending = deferred<object>();

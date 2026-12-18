@@ -13,6 +13,12 @@ Carl wants invited adults to be able to try the ten-day journey, typed AI conver
 
 **Voluntary feedback.** From the journey home or Return and Reflect start screen, open **Share pilot feedback (optional)**. Settings also links to **Pilot feedback**. Exercise each choice, skip, edit and clear. Only selected fixed responses should appear in the review. Copy only after an explicit choice. Verify the fallback when copying is unavailable. The email link must carry the subject alone. The app must not submit an email, save choices or add private writing. The compiled test uses a simulated clipboard and inspects the link without activating it. A personal email client may identify the sender. Feedback can be declined without changing access.
 
+## Private typed review and the Christian content switch
+
+On December 18, an offline check on main `73d6309` restored a fictional thread and inspected six prepared messages. With Christian content off, all three drafts excluded permission for prayer and Scripture. With it on, the existing scripted opt-out removed both permissions. The everyday request “I'd like to leave prayer and Scripture out of this conversation today.” reached the prepared message verbatim with both permissions still on. The listening instructions ask the model to respect such limits. No reply was generated, so adherence to the request remains unverified.
+
+In the private review, check the setting beside the draft. Turn Christian content off, review again and verify that the old review cannot be sent. Before invitations, check that a participant can find the control and that the conversation respects ordinary opt-outs even when the earlier preference was on.
+
 ## Private listening review
 
 **Browser check.** In the conversation preview, choose **Try free typing** and then **Start typing**. Use fictional sentences. This sends no message to a provider. The receipt counts only your earlier messages. Stop and clear during a pending turn, start again and check that the new turn has no earlier context. Going back or leaving also clears the draft. The original scripted preview is still available through Continue.

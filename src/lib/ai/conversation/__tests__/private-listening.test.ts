@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { DEPTH_CATALOG } from "../../../../../scripts/conversation-eval/depth-catalog";
 import { CONVERSATION_POLICY_BLOCK } from "../policy";
 import { DEPTH_POLICY_SHA256 } from "../service/depth-policy";
-import { PRIVATE_LISTENING } from "../service/private-listening";
-import { canContinueTypedHistory } from "../service/typed-history";
+import { explicitTypedLimits, PRIVATE_LISTENING } from "../service/private-listening";
+import { canContinueTypedHistory, COMPARISON_TYPED_VERSION } from "../service/typed-history";
 import { SEMANTIC_FIXTURE_CASES } from "../service/semantic-fixtures";
 import { serializeConversationGroundedPayload } from "../service/serialize";
 import { describePrivateTypedWire } from "../service/openai-provider.server";
@@ -107,6 +107,36 @@ describe("Listening instructions for the private owner screen", () => {
       expect(request.context.spiritual).toMatchObject({ prayerPermitted: false, scripturePermitted: false });
       expect(request.context.restrictions).toEqual(["no-prayer", "no-bible", "no-advice"]);
     }
+  });
+
+  it.each([
+    ["I'd like to leave prayer and Scripture out of this conversation today.", ["no-prayer", "no-bible"]],
+    ["Please leave Scripture out of this conversation.", ["no-bible"]],
+    ["Please leave prayer out of this conversation.", ["no-prayer"]],
+    ["I wouldn't like to leave prayer and Scripture out of this conversation.", []],
+    ["She said, ‘Please leave prayer out of this conversation.’", []],
+  ] as const)("applies an explicit personal opt-out to this thread: %s", async (message, expected) => {
+    const calls: ConversationProviderRequest[] = [];
+    const service = localSession(calls, true);
+    await service.runTurn(thread, service.admitUserMessage(thread, "first", message), commit);
+    const resumed = localSession(calls);
+    resumed.restoreAuthority(service.exportAuthority(thread), thread);
+    const next = "I miss how we used to talk.";
+    await resumed.runTurn(thread, resumed.admitUserMessage(thread, "second", next), commit);
+    expect(calls.map(request => request.context.message)).toEqual([message, next]);
+    for (const request of calls) {
+      const payload = JSON.parse(serializeConversationGroundedPayload(request));
+      expect(payload.restrictions).toEqual(expected);
+      expect(payload.spiritual).toMatchObject({
+        prayerPermitted: !expected.some(limit => limit === "no-prayer"),
+        scripturePermitted: !expected.some(limit => limit === "no-bible"),
+      });
+    }
+  });
+
+  it("keeps the separately versioned comparison on its original restriction rules", () => {
+    const message = "I'd like to leave prayer and Scripture out of this conversation today.";
+    expect(explicitTypedLimits(message, COMPARISON_TYPED_VERSION)).toEqual([]);
   });
 
   it("prevents a mock continuation, an incomplete pair and a mixed version from being used", async () => {

@@ -17,6 +17,8 @@ Carl wants invited adults to be able to try the ten-day journey, typed AI conver
 
 On December 18, an offline check on main `73d6309` restored a fictional thread and inspected six prepared messages. With Christian content off, all three drafts excluded permission for prayer and Scripture. With it on, the existing scripted opt-out removed both permissions. The everyday request “I'd like to leave prayer and Scripture out of this conversation today.” reached the prepared message verbatim with both permissions still on. The listening instructions ask the model to respect such limits. No reply was generated, so adherence to the request remains unverified.
 
+On December 19, the private typed service recognized the complete everyday request above. The prepared request now disabled prayer and Scripture even with the general setting on. Asking to leave only prayer or only Scripture out narrowed just that permission. Both the original turn and the next turn after restoring its thread carried the requested limits. A quoted request and a negated request left the existing permissions intact. These checks cover the explicit sentence forms exercised by the tests. General freeform understanding and actual reply quality still need evaluation.
+
 In the private review, check the setting beside the draft. Turn Christian content off, review again and verify that the old review cannot be sent. Before invitations, check that a participant can find the control and that the conversation respects ordinary opt-outs even when the earlier preference was on.
 
 ## Private listening review

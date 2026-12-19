@@ -553,7 +553,7 @@ export class ConversationService {
     const fixture = this.freeTyping || this.privateTyped ? null : resolveFixtureCase(text);
     const before = record.restrictions.length;
     const next = new Set(record.restrictions);
-    if (this.privateTyped) for (const limit of explicitTypedLimits(text)) next.add(limit);
+    if (this.privateTyped) for (const limit of explicitTypedLimits(text, this.typedVersion)) next.add(limit);
     for (const d of fixture?.derivations ?? []) {
       if (d.kind === "restriction") for (const r of d.add) next.add(r);
     }

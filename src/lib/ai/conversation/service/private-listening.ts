@@ -1,5 +1,5 @@
 import { CONVERSATION_POLICY_BLOCK } from "../policy";
-import { PRIVATE_TYPED_VERSION } from "./typed-history";
+import { COMPARISON_TYPED_VERSION, PRIVATE_TYPED_VERSION } from "./typed-history";
 import type { SpiritualRestriction } from "../grants";
 
 // A distinct private candidate. Never change the pinned free-typing evaluation
@@ -25,8 +25,24 @@ export const PRIVATE_LISTENING = Object.freeze({
 // Preserve the existing narrow refusal protections independently of the
 // developer scripts. These exact opt-outs can only reduce permissions. They
 // do not classify freeform intent or grant permission for other wording.
-export function explicitTypedLimits(text: string): readonly SpiritualRestriction[] {
-  switch (text.replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim()) {
+export function explicitTypedLimits(
+  text: string,
+  version: typeof PRIVATE_TYPED_VERSION | typeof COMPARISON_TYPED_VERSION,
+): readonly SpiritualRestriction[] {
+  const sentence = text.replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim();
+  if (version === PRIVATE_TYPED_VERSION) {
+    // Match a complete request from the speaker. Mentions, quotations and
+    // negations must not silently change a thread's permissions.
+    const request = /^(?:please leave|i'd like to leave|i would like to leave) (prayer and scripture|scripture and prayer|prayer|scripture) out of this conversation(?: today)?[.!]?$/i.exec(sentence);
+    if (request) {
+      switch (request[1].toLowerCase()) {
+        case "prayer": return ["no-prayer"];
+        case "scripture": return ["no-bible"];
+        default: return ["no-prayer", "no-bible"];
+      }
+    }
+  }
+  switch (sentence) {
     case "Please don't ask me any questions.":
       return ["no-questions"];
     case "I don't want a verse or a defence of the church. I want you to understand why I stopped going.":

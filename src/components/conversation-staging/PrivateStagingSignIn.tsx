@@ -122,16 +122,13 @@ export function PrivateStagingSignIn({
       subscribe();
       const { data, error } = await supabase.auth.getUser();
       if (!alive.current || ticket !== epoch.current) return;
-      if (keepEmailStep && error?.name === "AuthRetryableFetchError") {
-        setStatus("We couldn’t check sign-in status. Check your connection and try checking again.");
-        return;
-      }
-      if (error && error.name !== "AuthSessionMissingError") throw new Error();
+      if (error && error.name !== "AuthSessionMissingError") throw error;
       let id = error ? null : (data.user?.id ?? null);
       if (id && strictSession) {
         const local = await supabase.auth.getSession();
         if (!alive.current || ticket !== epoch.current) return;
-        if (local.error || local.data.session?.user.id !== id) throw new Error();
+        if (local.error) throw local.error;
+        if (local.data.session?.user.id !== id) throw new Error();
         id = privateSessionVisibilityKey(local.data.session);
         if (!id) throw new Error();
       }
@@ -146,8 +143,13 @@ export function PrivateStagingSignIn({
           ? "Signed in for fictional testing."
           : "Sign in with your existing fictional tester account.",
       );
-    } catch {
+    } catch (error) {
       if (!alive.current || ticket !== epoch.current) return;
+      if (keepEmailStep && error && typeof error === "object" &&
+          "name" in error && error.name === "AuthRetryableFetchError") {
+        setStatus("We couldn’t check sign-in status. Check your connection and try checking again.");
+        return;
+      }
       showIdentity(null, true);
       setView("unavailable");
       setStatus("We couldn’t check sign-in status. Please try again.");

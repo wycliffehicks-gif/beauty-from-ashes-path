@@ -505,6 +505,32 @@ describe("opted-in private fictional staging sign-in", () => {
     auth.getUser.mockResolvedValue(user(owner));
     return { make, sessionId, initial, stored, owner };
   }
+  it("can finish the saved-reflection email return after a temporary session refresh failure", async () => {
+    const { sessionId } = privateSessionFixture();
+    auth.getUser.mockResolvedValueOnce(user(null));
+    const panel = () => createElement("p", null, "Fictional saved sample panel");
+    const tree = () => renderTree(() => PrivateStagingSignIn({ savedReflectionPanel: panel }));
+    const control = (id: string) => nodes(tree()).find(n => n.props["data-testid"] === id)!;
+    tree();
+    await flush();
+    control("private-staging-email").props.onChange!({ target: { value: "fictional@example.invalid" } });
+    await control("private-staging-sign-in").props.onSubmit!({ preventDefault: vi.fn() });
+    control("private-staging-code").props.onChange!({ target: { value: "123" } });
+    auth.getSession.mockResolvedValueOnce({
+      data: { session: null }, error: { name: "AuthRetryableFetchError" },
+    });
+    control("private-staging-check-link").props.onClick!();
+    await flush();
+    expect(nodes(tree()).some(n => n.type === panel)).toBe(false);
+    expect(renderToStaticMarkup(tree())).toContain("Check your connection");
+    expect(control("private-staging-code").props.value).toBe("123");
+    control("private-staging-check-link").props.onClick!();
+    await flush();
+    expect(nodes(tree()).find(n => n.type === panel)?.props).toMatchObject({ sessionId });
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
+  });
+
   it("private testing preserves refreshed tokens for one session and fences a delayed result across same-owner replacement", async () => {
     const { make, sessionId, stored } = privateSessionFixture();
     render();

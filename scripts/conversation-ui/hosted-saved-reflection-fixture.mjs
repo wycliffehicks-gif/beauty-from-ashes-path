@@ -26,6 +26,7 @@ const unexpected = [];
 let session = null;
 let sessionId = null;
 let requestedEmail = null;
+let dropWriteResponse = false;
 let deferOpen = false;
 let completeOpen;
 
@@ -82,6 +83,14 @@ export const supabase = {
   },
 };
 
+function finishWrite(status) {
+  if (dropWriteResponse) {
+    dropWriteResponse = false;
+    throw new Error("Fictional connection interruption after the write");
+  }
+  return { status };
+}
+
 export async function runPrivateSavedReflection({ data, headers }) {
   if (
     !session ||
@@ -98,7 +107,7 @@ export async function runPrivateSavedReflection({ data, headers }) {
     case "save":
       if (deletedOwners.has(owner)) throw new Error("Sample was deleted");
       savedOwners.add(owner);
-      return { status: "saved" };
+      return finishWrite("saved");
     case "open": {
       const result = savedOwners.has(owner)
         ? { status: "opened", entry: sample }
@@ -114,7 +123,7 @@ export async function runPrivateSavedReflection({ data, headers }) {
     case "delete":
       if (!savedOwners.delete(owner)) return { status: "absent" };
       deletedOwners.add(owner);
-      return { status: "deleted" };
+      return finishWrite("deleted");
     default:
       return forbidden();
   }
@@ -141,6 +150,9 @@ window.savedWalkthroughFixture = {
     const email = requestedEmail;
     requestedEmail = null;
     signIn(email, notify);
+  },
+  dropNextWriteResponse() {
+    dropWriteResponse = true;
   },
   deferNextOpen() {
     deferOpen = true;

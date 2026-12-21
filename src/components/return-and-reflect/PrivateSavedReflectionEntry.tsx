@@ -102,8 +102,20 @@ export function SavedReflectionWalkthrough({
       setResult(next);
       setStatus(messages[next.status]);
     } catch {
-      if (!controller.signal.aborted)
-        setStatus("The saved reflection could not be checked. Check the sample again.");
+      if (!controller.signal.aborted) {
+        // A lost confirmation can follow a successful write. Check its outcome
+        // through the existing read-only control before offering another action.
+        switch (action) {
+          case "save":
+            setStatus("Saving could not be confirmed. Choose Check saved sample to see whether it was saved.");
+            break;
+          case "delete":
+            setStatus("Deletion could not be confirmed. Choose Check saved sample to see whether it was deleted.");
+            break;
+          default:
+            setStatus("The saved reflection could not be checked. Check the sample again.");
+        }
+      }
     } finally {
       if (request.current === controller) {
         request.current = null;

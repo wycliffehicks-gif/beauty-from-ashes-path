@@ -265,3 +265,26 @@ test("a restored browser page and an account switch both clear an open reflectio
   await expect(button("Delete saved reflection")).toHaveCount(0);
   assert.deepEqual(await operations(), ["list", "save", "list", "open", "list", "open"]);
 });
+
+test("checks the saved sample after losing confirmation of a write", async () => {
+  await openRehearsal();
+  await signIn("riley");
+  await button("Check saved sample").click();
+  await page.evaluate(() => window.savedWalkthroughFixture.dropNextWriteResponse());
+  await button("Save fictional sample").click();
+  await expect(page.getByText("Saving could not be confirmed. Choose Check saved sample to see whether it was saved.")).toBeVisible();
+  await expect(button("Save fictional sample")).toHaveCount(0);
+  await button("Check saved sample").click();
+  await button("Reopen saved sample").click();
+  await expect(page.getByText(reading, { exact: true })).toBeVisible();
+  await expect(page.getByText(closing, { exact: true })).toBeVisible();
+
+  await button("Delete saved reflection").click();
+  await page.evaluate(() => window.savedWalkthroughFixture.dropNextWriteResponse());
+  await button("Confirm deletion").click();
+  await expect(page.getByText("Deletion could not be confirmed. Choose Check saved sample to see whether it was deleted.")).toBeVisible();
+  await expect(page.getByText(reading, { exact: true })).toHaveCount(0);
+  await button("Check saved sample").click();
+  await expect(page.getByText("The saved fictional sample was deleted.", { exact: true })).toBeVisible();
+  assert.deepEqual(await operations(), ["list", "save", "list", "open", "delete", "list"]);
+});

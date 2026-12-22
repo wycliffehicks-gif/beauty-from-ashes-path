@@ -190,6 +190,33 @@ test("the review identifies the recipient, keeps the draft editable and retires 
   assert.deepEqual(operations.map((op) => op.action), ["create"]);
   assert.equal(reviews.length, 2);
   assert.notEqual(reviews[0].requestId, reviews[1].requestId);
+
+  // The tester replaces the draft before anything is sent. Only the last
+  // reviewed wording may enter this conversation and its next-turn context.
+  const corrected = "It was his handwriting I recognized. I miss seeing my name in it.";
+  await draft.fill(corrected);
+  await prepare.click();
+  await expect(page.getByTestId("reviewed-text")).toHaveText(corrected);
+  await send.click();
+  await page.waitForFunction(() => window.privateTextFixture.hasPending());
+  const capture = await page.evaluate(() => ({
+    reviews: window.privateTextFixture.reviews,
+    operations: window.privateTextFixture.operations,
+  }));
+  assert.deepEqual(capture.reviews.map(item => item.message), [message, message, corrected]);
+  assert.equal(new Set(capture.reviews.map(item => item.requestId)).size, 3);
+  assert.deepEqual(capture.operations.map(item => item.action), ["create", "private-append"]);
+  assert.deepEqual(capture.operations[1], { ...capture.reviews[2], action: "private-append" });
+
+  const receipt = "Fictional receipt for the corrected message.";
+  await page.evaluate(value => window.privateTextFixture.finish(value), receipt);
+  await expect(turns().locator("p")).toHaveText([corrected, receipt]);
+  await draft.fill("Please stay with that detail.");
+  await prepare.click();
+  const context = page.getByTestId("reviewed-context");
+  await context.locator("summary").click();
+  await expect(context.locator("li p")).toHaveText([corrected, receipt]);
+  await assertOneSend();
 });
 
 test("a follow-up shows the prior exchange and preserves the new draft on return to editing", async () => {

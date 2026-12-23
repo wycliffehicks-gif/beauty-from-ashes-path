@@ -163,6 +163,9 @@ export function PrivateTypedReview({
           </p>
           <EarlierText active={active} />
           <p className="bfa-copy-support">
+            The app asks OpenAI not to store the response. We haven’t confirmed how long service logs are kept.
+          </p>
+          <p className="bfa-copy-support">
             AI can misunderstand what you mean. You can keep editing or leave without sending.
           </p>
           <p role="status" className="text-sm">

@@ -13,6 +13,16 @@ Carl wants invited adults to be able to try the ten-day journey, typed AI conver
 
 **Voluntary feedback.** From the journey home or Return and Reflect start screen, open **Share pilot feedback (optional)**. Settings also links to **Pilot feedback**. Exercise each choice, skip, edit and clear. Only selected fixed responses should appear in the review. Copy only after an explicit choice. Verify the fallback when copying is unavailable. The email link must carry the subject alone. The app must not submit an email, save choices or add private writing. The compiled test uses a simulated clipboard and inspects the link without activating it. A personal email client may identify the sender. Feedback can be declined without changing access.
 
+## What gets sent when a tester chooses AI
+
+| Feature | Recipient and content | What the app can verify |
+| --- | --- | --- |
+| Authored journey reading | Prepared locally from the journey material. | Available while journey AI is off. |
+| Optional journey AI reflection (disabled) | The configured Lovable AI Gateway receives the day’s selected answers, spiritual preference, relevant authored material and instructions. Optional notes and earlier days’ answers are excluded. | The journey consent and privacy text describe this path. The gateway request does not specify a retention period. |
+| Private fictional typed conversation | Preparing sends the draft to the app for review. A separately approved send goes directly to the OpenAI Responses API. It includes the reviewed message, eligible earlier turns from that conversation, any confirmed shared excerpts, content preferences and instructions. | The request sets `store: false`. That setting alone cannot establish how long the provider or host keeps logs. The message review now states this uncertainty before Send. |
+
+On December 23, offline journey-boundary, gateway, private-review and direct-provider tests passed with injected responses. Before inviting participants, establish the applicable provider and hosting retention terms for the exact pilot configuration and review the participant disclosure against them. The operator’s fictional exercise does not supply participant consent.
+
 ## Private typed review and the Christian content switch
 
 On December 18, an offline check on main `73d6309` restored a fictional thread and inspected six prepared messages. With Christian content off, all three drafts excluded permission for prayer and Scripture. With it on, the existing scripted opt-out removed both permissions. The everyday request “I'd like to leave prayer and Scripture out of this conversation today.” reached the prepared message verbatim with both permissions still on. The listening instructions ask the model to respect such limits. No reply was generated, so adherence to the request remains unverified.

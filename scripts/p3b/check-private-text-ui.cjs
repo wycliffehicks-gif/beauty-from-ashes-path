@@ -175,6 +175,7 @@ test("the review identifies the recipient, keeps the draft editable and retires 
   await expect(page.getByRole("heading", { name: "Check your message before sending" })).toBeFocused();
   await expect(page.getByTestId("reviewed-text")).toHaveText(message);
   await expect(page.getByText(/Christian content is off.*OpenAI/)).toBeVisible();
+  await expect(page.getByText("The app asks OpenAI not to store the response. We haven’t confirmed how long service logs are kept.", { exact: true })).toBeVisible();
   await expect(page.getByText("This is your first message. No earlier text will be included.")).toBeVisible();
   await expect(page.getByTestId("reviewed-context")).toHaveCount(0);
   await page.getByRole("button", { name: "Keep editing" }).click();

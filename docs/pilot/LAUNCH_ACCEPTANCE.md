@@ -13,6 +13,10 @@ Carl wants invited adults to be able to try the ten-day journey, typed AI conver
 
 **Voluntary feedback.** From the journey home or Return and Reflect start screen, open **Share pilot feedback (optional)**. Settings also links to **Pilot feedback**. Exercise each choice, skip, edit and clear. Only selected fixed responses should appear in the review. Copy only after an explicit choice. Verify the fallback when copying is unavailable. The email link must carry the subject alone. The app must not submit an email, save choices or add private writing. The compiled test uses a simulated clipboard and inspects the link without activating it. A personal email client may identify the sender. Feedback can be declined without changing access.
 
+## Private text off-switch rehearsal
+
+On December 25 the fictional dispatch fixture exercised three moments when the server switch can turn off. Before Send, the service made no claim and did not look up a key. During key lookup, it kept the existing hold and made no outgoing call. After simulated transport began, it settled the receipt once, withheld the reply and did not finish the turn. All 25 tests in the private dispatch suite passed locally. The fixture used in-memory accounting and a simulated transport. A hosted operator rehearsal of the actual switch remains open.
+
 ## What gets sent when a tester chooses AI
 
 | Feature | Recipient and content | What the app can verify |

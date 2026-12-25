@@ -205,6 +205,39 @@ function fixture() {
   };
 }
 describe("one private in-app send", () => {
+  it("turning the private switch off before send prevents even a claim", async () => {
+    const f = fixture();
+    f.state.enabled = false;
+    await expect(f.send()).rejects.toThrow();
+    expect(f.observed).toEqual([]);
+    expect(f.readKey).not.toHaveBeenCalled();
+    expect(f.transport).not.toHaveBeenCalled();
+  });
+  it("turning the switch off during credential lookup preserves the hold without sending", async () => {
+    const f = fixture();
+    f.readKey.mockImplementation(async () => {
+      f.state.enabled = false;
+      return "fictional-server-key";
+    });
+    await expect(f.send()).rejects.toThrow();
+    expect(f.state.phase).toBe("held");
+    expect(f.transport).not.toHaveBeenCalled();
+    expect(await f.provider.finish()).toBeNull();
+  });
+  it("turning the switch off in transit settles the simulated receipt and withholds the reply", async () => {
+    const f = fixture();
+    f.transport.mockImplementation(async () => {
+      f.state.enabled = false;
+      return response();
+    });
+    await expect(f.send()).rejects.toThrow();
+    expect(f.transport).toHaveBeenCalledTimes(1);
+    expect(f.observed.filter((op) => op === "settle_dispatched")).toHaveLength(1);
+    expect(f.state.phase).toBe("settled");
+    expect(await f.provider.finish()).toBeNull();
+    expect(await f.provider.mayReturn()).toBe(false);
+    expect(f.observed).not.toContain("finish");
+  });
   it("retains an earlier route allowlist ceiling independently of Auth and later renewal", async () => {
     const f = fixture();
     let routeExpiry = NOW + 10;

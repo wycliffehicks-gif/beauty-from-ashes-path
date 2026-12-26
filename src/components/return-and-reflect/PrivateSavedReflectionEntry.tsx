@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useServerFn } from "@tanstack/react-start";
 import {
   PrivateStagingSignIn,
@@ -67,10 +68,11 @@ export function SavedReflectionWalkthrough({
       setStatus("Check whether this tester has a saved sample.");
     }
     // A browser history snapshot must not restore an earlier open reflection.
-    window.addEventListener("pagehide", hide);
+    const beforeFreeze = () => flushSync(hide);
+    window.addEventListener("pagehide", beforeFreeze);
     window.addEventListener("pageshow", hide);
     return () => {
-      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pagehide", beforeFreeze);
       window.removeEventListener("pageshow", hide);
       request.current?.abort();
       request.current = null;

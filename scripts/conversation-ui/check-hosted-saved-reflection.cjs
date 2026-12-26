@@ -251,10 +251,14 @@ test("a restored browser page and an account switch both clear an open reflectio
   await button("Check saved sample").click();
   await button("Reopen saved sample").click();
   await expect(opened.getByText(reading, { exact: true })).toBeVisible();
-  await page.evaluate(() => {
+  // Inspect the DOM in the same task, before React can process a queued render
+  // and before a restored page could clear the evidence on pageshow.
+  const visibleAtFreeze = await page.evaluate(({ reading, closing }) => {
     window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
-    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-  });
+    return [reading, closing].filter((text) => document.body.textContent.includes(text));
+  }, { reading, closing });
+  assert.deepEqual(visibleAtFreeze, []);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
   await expect(opened).toHaveCount(0);
   await button("Check saved sample").click();
   await button("Reopen saved sample").click();

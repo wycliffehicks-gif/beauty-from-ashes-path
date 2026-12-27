@@ -443,6 +443,38 @@ describe("opted-in private fictional staging sign-in", () => {
       expect(consoleNode()).toBeUndefined();
     },
   );
+  it.each(["accepted", "unconfirmed"])(
+    "keeps the waiting screen during a resend and handles a %s replacement",
+    async (outcome) => {
+      render();
+      await settle();
+      fill();
+      await submit();
+      await settle();
+      fillCode("123");
+      const replacement = deferred<{ error: Error | null }>();
+      auth.signInWithOtp.mockReturnValueOnce(replacement.promise);
+      element("private-staging-resend").props.onClick!();
+      expect(element("private-staging-check-link").props.disabled).toBe(true);
+      expect(element("private-staging-code").props.value).toBe("123");
+      replacement.resolve({ error: outcome === "accepted" ? null : new Error("private diagnostic") });
+      await settle();
+      expect(element("private-staging-check-link").props.disabled).toBe(false);
+      expect(element("private-staging-code").props.value).toBe(outcome === "accepted" ? "" : "123");
+      expect(consoleNode()).toBeUndefined();
+      expect(render().html).not.toContain("private diagnostic");
+      if (outcome === "unconfirmed") {
+        expect(render().html).toContain("couldn’t confirm the new email");
+        auth.getUser.mockResolvedValue(user("owner-a"));
+        element("private-staging-check-link").props.onClick!();
+        await settle();
+        expect(consoleNode()).toBeDefined();
+      }
+      expect(auth.signInWithOtp).toHaveBeenCalledTimes(2);
+      expect(auth.verifyOtp).not.toHaveBeenCalled();
+    },
+  );
+
   it("keeps a verification failure generic and offers a deliberate replacement code", async () => {
     const failure = new Error("SENSITIVE_PROVIDER_CANARY");
     auth.verifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: failure });

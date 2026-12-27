@@ -187,8 +187,6 @@ export function PrivateStagingSignIn({
     pending.current = true;
     const ticket = ++epoch.current;
     setBusy(true);
-    setCode("");
-    setAwaitingEmail(false);
     setStatus("Requesting a sign-in email…");
     try {
       // Only the two existing preview origins can receive a link. Return to
@@ -204,6 +202,7 @@ export function PrivateStagingSignIn({
       });
       if (!alive.current || ticket !== epoch.current) return;
       if (error) throw new Error();
+      setCode("");
       setEmail(submittedEmail);
       setAwaitingEmail(true);
       setStatus(
@@ -211,8 +210,9 @@ export function PrivateStagingSignIn({
       );
     } catch {
       if (!alive.current || ticket !== epoch.current) return;
-      setAwaitingEmail(false);
-      setStatus("We couldn’t send the sign-in email. Check the address and try again.");
+      setStatus(awaitingEmail
+        ? "We couldn’t confirm the new email. Open the latest sign-in email you received, or check your sign-in status here."
+        : "We couldn’t send the sign-in email. Check the address and try again.");
     } finally {
       if (alive.current && ticket === epoch.current) {
         pending.current = false;

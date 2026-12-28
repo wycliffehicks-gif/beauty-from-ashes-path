@@ -33,6 +33,9 @@ export function explicitTypedLimits(
   if (version === PRIVATE_TYPED_VERSION) {
     // Match a complete request from the speaker. Mentions, quotations and
     // negations must not silently change a thread's permissions.
+    if (/^(?:i (?:do not|don't) want advice in|please leave advice out of) this conversation[.!]?$/i.test(sentence)) {
+      return ["no-advice"];
+    }
     const request = /^(?:please leave|i'd like to leave|i would like to leave) (prayer and scripture|scripture and prayer|prayer|scripture) out of this conversation(?: today)?[.!]?$/i.exec(sentence);
     if (request) {
       switch (request[1].toLowerCase()) {

@@ -112,6 +112,11 @@ describe("Listening instructions for the private owner screen", () => {
   it.each([
     ["I'd like to leave prayer and Scripture out of this conversation today.", ["no-prayer", "no-bible"]],
     ["Please leave Scripture out of this conversation.", ["no-bible"]],
+    ["Please leave advice out of this conversation.", ["no-advice"]],
+    ["I don’t want advice in this conversation.", ["no-advice"]],
+    ["She said, ‘I don’t want advice in this conversation.’", []],
+    ["I don’t want advice about the appointment right now.", []],
+    ["Please leave advice out of this conversation today.", []],
     ["Please leave prayer out of this conversation.", ["no-prayer"]],
     ["I wouldn't like to leave prayer and Scripture out of this conversation.", []],
     ["She said, ‘Please leave prayer out of this conversation.’", []],
@@ -137,6 +142,7 @@ describe("Listening instructions for the private owner screen", () => {
   it("keeps the separately versioned comparison on its original restriction rules", () => {
     const message = "I'd like to leave prayer and Scripture out of this conversation today.";
     expect(explicitTypedLimits(message, COMPARISON_TYPED_VERSION)).toEqual([]);
+    expect(explicitTypedLimits("I don't want advice in this conversation.", COMPARISON_TYPED_VERSION)).toEqual([]);
   });
 
   it("prevents a mock continuation, an incomplete pair and a mixed version from being used", async () => {

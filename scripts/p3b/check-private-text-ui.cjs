@@ -303,3 +303,38 @@ test("closing and reopening the preview discards a late reply from the earlier s
   await expect(page.getByLabel("Fictional message", { exact: true })).toHaveCount(0);
   await assertOneSend();
 });
+
+test("leaving a reviewed follow-up clears the draft, conversation and send control before freeze", async () => {
+  await sendReviewed();
+  await page.evaluate(answer => window.privateTextFixture.finish(answer), reply);
+  await expect(turns().locator("p")).toHaveText([message, reply]);
+  const followUp = "I remember the handwriting more than the words.";
+  await page.getByLabel("Fictional message", { exact: true }).fill(followUp);
+  await page.getByRole("button", { name: "Prepare fictional message" }).click();
+  await expect(page.getByTestId("reviewed-text")).toHaveText(followUp);
+  await expect(page.getByRole("button", { name: "Send reviewed message" })).toBeVisible();
+
+  const snapshot = await page.evaluate((texts) => {
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    return {
+      remaining: texts.filter(text => document.body.textContent.includes(text)),
+      composer: !!document.getElementById("staging-message"),
+    };
+  }, [message, reply, followUp, "Send reviewed message"]);
+  assert.deepEqual(snapshot, { remaining: [], composer: false });
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(page.getByRole("button", { name: "New conversation" })).toBeVisible();
+  await expect(page.getByTestId("reviewed-text")).toHaveCount(0);
+  await assertOneSend();
+});
+
+test("a reply arriving after pagehide cannot restore the previous conversation", async () => {
+  await sendReviewed();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+  await page.evaluate(answer => window.privateTextFixture.finish(answer), reply);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(page.getByRole("button", { name: "New conversation" })).toBeVisible();
+  await expect(page.getByLabel("Fictional message", { exact: true })).toHaveCount(0);
+  await expect(turns()).toHaveCount(0);
+  await assertOneSend();
+});

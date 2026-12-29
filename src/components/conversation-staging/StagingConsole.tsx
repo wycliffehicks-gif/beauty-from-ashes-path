@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { useServerFn } from '@tanstack/react-start';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -77,6 +78,9 @@ export function StagingConsole({ matchesPrivateSession }: { matchesPrivateSessio
       setSavedList([]); setListStatus(''); setConfirm(null); setDestination(null); setSelection(null);
       setRange({ start: 0, end: 0 }); setRecovery(false); setDestinationError(''); setPreferenceError('');
     };
+    // Clear drafts, reviewed messages and pending UI work before a history snapshot.
+    const beforeFreeze = () => flushSync(clear);
+    window.addEventListener('pagehide', beforeFreeze);
     window.addEventListener('bfa-app-clear', clear);
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       const next = session?.user.id ?? null;
@@ -84,6 +88,7 @@ export function StagingConsole({ matchesPrivateSession }: { matchesPrivateSessio
       subject.current = next;
     });
     return () => { fence.current.clear(); listFence.current.clear(); navigation.current.clear(); stateRef.current = null;
+      window.removeEventListener('pagehide', beforeFreeze);
       window.removeEventListener('bfa-app-clear', clear); data.subscription.unsubscribe(); };
   }, []);
 
